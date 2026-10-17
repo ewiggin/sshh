@@ -142,6 +142,7 @@ pub const RESERVED_ALIASES: &[&str] = &[
     "ssh-config",
     "themes",
     "ignore",
+    "config",
 ];
 
 /// tmux session names: letters, digits, `-` and `_`, so they need no quoting
