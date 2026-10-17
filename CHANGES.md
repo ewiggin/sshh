@@ -2,6 +2,13 @@
 
 All notable changes to sshh, newest first. Versions match the git tags `vX.Y.Z`.
 
+## Unreleased
+
+- **Custom shortcuts.** The pane shortcuts (the `Alt` keys) can be changed in a `[keys]` table of
+  `~/.config/sshh/config.toml` (e.g. `zoom = "ctrl-alt-z"`); the help and the footer show the keys in
+  use. `sshh config` prints the settings in use and `sshh config init` writes a commented config
+  file ([#4](https://github.com/ewiggin/sshh/issues/4)).
+
 ## 0.9.5 — 2026-11-30
 
 - **Favorites and frecency.** `*` pins a connection to the top of the list (marked `★`; again to
