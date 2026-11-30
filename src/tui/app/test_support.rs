@@ -2,7 +2,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::{App, Mode};
+use super::{App, Mode, SessionKey, SessionState};
 use crate::model::{Host, HostData};
 
 pub(super) fn host(id: i64, alias: &str, name: &str, tags: &[&str]) -> Host {
@@ -58,4 +58,28 @@ pub(super) fn type_query(app: &mut App, q: &str) {
 
 pub(super) fn aliases(app: &App) -> Vec<&str> {
     app.entries.iter().map(|e| app.hosts[e.index].data.alias.as_str()).collect()
+}
+
+/// App with a live session on db1 (selected) and an ended one on dev.
+pub(super) fn app_with_sessions() -> App {
+    let mut app = app();
+    app.sessions.insert(SessionKey::ssh(2), SessionState::Alive);
+    app.sessions.insert(SessionKey::ssh(3), SessionState::Ended);
+    app.on_key(ch('j'));
+    app
+}
+
+pub(super) fn alt(c: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT)
+}
+
+/// Columns [db1, dev] with the second one active.
+pub(super) fn app_with_two_columns() -> App {
+    let mut app = app_with_sessions();
+    app.on_key(ch(' '));
+    app.on_key(alt('h'));
+    app.on_key(ch('j'));
+    app.on_key(alt('v'));
+    app.request = None;
+    app
 }
