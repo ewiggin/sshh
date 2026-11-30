@@ -83,3 +83,18 @@ pub(super) fn app_with_two_columns() -> App {
     app.request = None;
     app
 }
+
+pub(super) fn names(aliases: &[&str]) -> Vec<String> {
+    aliases.iter().map(|a| a.to_string()).collect()
+}
+
+/// One string per column; stacked panes are joined with "/" (top first).
+pub(super) fn columns(app: &App) -> Vec<String> {
+    app.columns
+        .iter()
+        .map(|panes| {
+            let aliases: Vec<&str> = panes.iter().map(|k| app.host(k.host).unwrap().data.alias.as_str()).collect();
+            aliases.join("/")
+        })
+        .collect()
+}

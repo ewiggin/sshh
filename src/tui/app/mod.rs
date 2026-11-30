@@ -53,6 +53,7 @@ mod help;
 mod mouse;
 mod sort;
 mod tabs;
+mod tags;
 #[cfg(test)]
 mod test_support;
 mod themes;
@@ -62,6 +63,7 @@ pub use help::{HELP, HelpState};
 pub use mouse::MouseSelection;
 pub use sort::SortOrder;
 pub use tabs::ListTab;
+pub use tags::TagEntry;
 pub use themes::ThemePicker;
 pub use types::{External, Pane, Request, SessionKey, SessionKind, SessionState};
 
@@ -105,14 +107,6 @@ pub enum Mode {
     /// Close every session (`sessions` of them are alive).
     ConfirmCloseAll { sessions: usize },
     Themes(ThemePicker),
-}
-
-// TODO(refactor): move to app/tags.rs.
-/// A tag and how many connections have it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TagEntry {
-    pub name: String,
-    pub count: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -566,37 +560,6 @@ impl App {
         self.refresh_tags();
     }
 
-    // TODO(refactor): move refresh_tags, selected_tag and select_tag to app/tags.rs.
-    /// Recomputes the Tags tab, keeping the same tag selected if it still exists.
-    fn refresh_tags(&mut self) {
-        let selected = self.selected_tag().map(|t| t.name.clone());
-        let mut counts: Vec<TagEntry> = Vec::new();
-        for tag in self.hosts.iter().flat_map(|h| &h.data.tags) {
-            match counts.iter_mut().find(|t| t.name == *tag) {
-                Some(entry) => entry.count += 1,
-                None => counts.push(TagEntry { name: tag.clone(), count: 1 }),
-            }
-        }
-        counts.sort_by_key(|t| t.name.to_lowercase());
-        self.tags = counts;
-        let index = selected
-            .and_then(|name| self.tags.iter().position(|t| t.name == name))
-            .unwrap_or_else(|| self.tag_table.selected().unwrap_or(0));
-        self.select_tag(index);
-    }
-
-    pub fn selected_tag(&self) -> Option<&TagEntry> {
-        self.tags.get(self.tag_table.selected()?)
-    }
-
-    fn select_tag(&mut self, index: usize) {
-        let selected = self.tags.len().checked_sub(1).map(|last| index.min(last));
-        if selected != self.tag_table.selected() {
-            self.detail_scroll = 0;
-        }
-        self.tag_table.select(selected);
-    }
-
     // TODO(refactor): move set_layouts, selected_layout and select_layout to app/layouts.rs.
     /// Replaces the layouts (after saving or deleting one), selecting `name`
     /// or, failing that, the same position.
@@ -616,17 +579,6 @@ impl App {
             self.detail_scroll = 0;
         }
         self.layout_table.select(selected);
-    }
-
-    // TODO(refactor): move to app/tags.rs.
-    /// Space on a tag: back to the connections, filtered by that tag.
-    fn apply_tag(&mut self) {
-        let Some(tag) = self.selected_tag() else { return };
-        self.query = format!("#{}", tag.name);
-        self.tab = ListTab::Connections;
-        self.mode = Mode::Normal;
-        self.focus = Focus::List;
-        self.query_changed();
     }
 
     // TODO(refactor): move name_layout .. pane_layout to app/layouts.rs.
@@ -809,28 +761,6 @@ impl App {
             self.request = Some(Request::OpenSession(Box::new(host), SessionKind::Ssh));
         }
         self.focus_pane(last, self.columns[last].len() - 1);
-    }
-
-    // TODO(refactor): move to app/tags.rs.
-    /// Alt-v in the Tags tab: replaces the panes with one per connection of the
-    /// highlighted tag, in a grid, opening the sessions that aren't alive. The
-    /// sessions of the panes it replaces keep running.
-    fn open_tag(&mut self) {
-        let Some(tag) = self.selected_tag().map(|t| t.name.clone()) else { return };
-        let keys: Vec<SessionKey> =
-            self.hosts.iter().filter(|h| h.data.tags.contains(&tag)).map(|h| SessionKey::ssh(h.id)).collect();
-        let total = keys.len();
-        let columns = self.grid(keys);
-        let shown: usize = columns.iter().map(Vec::len).sum();
-        if shown == 0 {
-            return;
-        }
-        self.show_panes(columns);
-        if shown < total {
-            self.error(format!("'#{tag}' has {total} connections: only {shown} fit in the panes"));
-        } else {
-            self.info(format!("'#{tag}': {total} connection(s) open (Alt-a types in all of them)"));
-        }
     }
 
     // TODO(refactor): move grid .. unstack_pane to app/panes.rs.
@@ -1428,7 +1358,7 @@ impl App {
     }
 }
 
-// TODO(refactor): split these tests next to the code they test (one `mod tests` per new module); helpers used by more than one module go to app/test_support.rs (host, app, key, ch, ctrl, alt, type_query, aliases, app_with_sessions and app_with_two_columns are already there).
+// TODO(refactor): split these tests next to the code they test (one `mod tests` per new module); helpers used by more than one module go to app/test_support.rs (host, app, key, ch, ctrl, alt, type_query, aliases, app_with_sessions, app_with_two_columns, names and columns are already there).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1594,68 +1524,6 @@ mod tests {
         app.history_sessions.clear();
         app.on_key(ch('k'));
         assert_eq!(app.request.take(), Some(Request::Input(SessionKey::ssh(2), ch('k'))));
-    }
-
-    #[test]
-    fn tags_tab_lists_tags_with_counts() {
-        let app = app();
-        let tags: Vec<(&str, usize)> = app.tags.iter().map(|t| (t.name.as_str(), t.count)).collect();
-        assert_eq!(tags, [("db", 1), ("dev", 1), ("prod", 2), ("web", 1)]);
-    }
-
-    #[test]
-    fn space_on_a_tag_filters_the_connections() {
-        let mut app = app();
-        app.on_key(ch(']'));
-        assert_eq!(app.tab, ListTab::Tags);
-        app.on_key(ch('j'));
-        app.on_key(ch('j'));
-        assert_eq!(app.selected_tag().unwrap().name, "prod");
-        app.on_key(ch(' '));
-        assert_eq!((app.tab, app.query.as_str()), (ListTab::Connections, "#prod"));
-        assert_eq!(aliases(&app), ["web1", "db1"]);
-        assert_eq!(app.request, None);
-        // Esc clears the filter as usual.
-        app.on_key(key(KeyCode::Esc));
-        assert_eq!(aliases(&app).len(), 3);
-    }
-
-    #[test]
-    fn alt_v_on_a_tag_opens_its_connections_in_panes() {
-        let mut app = app_with_two_columns();
-        app.on_key(alt('h'));
-        app.on_key(alt('h'));
-        app.on_key(ch(']'));
-        app.on_key(ch('j'));
-        app.on_key(ch('j'));
-        app.on_key(alt('v'));
-        // The panes are replaced; db1's session is alive, so only web1 opens.
-        assert_eq!(columns(&app), ["web1", "db1"]);
-        assert_eq!((app.focus, app.active_column, app.active_row), (Focus::Terminal, 0, 0));
-        assert!(matches!(&app.request, Some(Request::OpenSessions(h)) if h.len() == 1 && h[0].0.id == 1));
-        assert!(app.status.as_ref().is_some_and(|s| !s.error));
-    }
-
-    #[test]
-    fn a_tag_is_stacked_or_cut_to_what_fits() {
-        let open = |area| {
-            let mut app = app();
-            app.columns_area = area;
-            app.on_key(ch(']'));
-            app.on_key(ch('j'));
-            app.on_key(ch('j'));
-            app.on_key(alt('v'));
-            app
-        };
-        // One column of two panes.
-        let app = open(Rect::new(0, 0, 60, 12));
-        assert_eq!(columns(&app), ["web1/db1"]);
-        assert!(matches!(&app.request, Some(Request::OpenSessions(h)) if h.len() == 2));
-        // Room for a single pane: the rest isn't opened.
-        let app = open(Rect::new(0, 0, 60, 8));
-        assert_eq!(columns(&app), ["web1"]);
-        assert!(matches!(&app.request, Some(Request::OpenSessions(h)) if h.len() == 1));
-        assert!(app.status.as_ref().is_some_and(|s| s.error));
     }
 
     fn layout() -> Layout {
@@ -1831,21 +1699,6 @@ mod tests {
                 "{c}"
             );
         }
-    }
-
-    fn names(aliases: &[&str]) -> Vec<String> {
-        aliases.iter().map(|a| a.to_string()).collect()
-    }
-
-    /// One string per column; stacked panes are joined with "/" (top first).
-    fn columns(app: &App) -> Vec<String> {
-        app.columns
-            .iter()
-            .map(|panes| {
-                let aliases: Vec<&str> = panes.iter().map(|k| app.host(k.host).unwrap().data.alias.as_str()).collect();
-                aliases.join("/")
-            })
-            .collect()
     }
 
     #[test]
