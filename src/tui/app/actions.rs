@@ -3,9 +3,9 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::form::{Form, FormEvent, FormKind};
 use super::{App, External, Focus, Mode, Outcome, Request, SessionKind, SessionState};
 use crate::model::HostData;
+use crate::tui::form::{Form, FormEvent, FormKind};
 
 impl App {
     /// Space: shows the selected connection in the active column.
