@@ -36,7 +36,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
   `HostData::tmux_session`: `with_tmux` adds `-t` + `model::tmux_command` (remote
   `tmux new-session -A`) only for interactive shells (`SshInvocation::interactive_shell`, a tty in
   wrapper mode); never in tool_args (sftp, ssh-copy-id) nor in the generated include file.
-- `db`: SQLite + migrations via `PRAGMA user_version` (append to `MIGRATIONS`, never edit existing ones).
+- `db`: SQLite + migrations via `PRAGMA user_version` (append to `MIGRATIONS` in `db/migrations.rs`, never edit existing ones); one file per table group (`hosts`, `ignored`, `history`, `layouts`), each adding its own `impl Db`.
 - `tui`: `sshh` without args, and the wizard. Lazygit-style layout: search + list + details on the
   left, terminal columns on the right. `App::columns: Vec<Vec<SessionKey>>` = columns left to right,
   each a stack of panes top to bottom; `active_column`/`active_row`, `pane_areas` (by `Pane` =

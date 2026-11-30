@@ -810,7 +810,7 @@ tmux capture-pane -p -t t
 | `src/main.rs` | entry point: TUI, subcommand or wrapper mode |
 | `src/ssh_args.rs` | OpenSSH command line parser |
 | `src/connect.rs` | wrapper mode: destination resolution (`ssh -G`), wizard, `exec` of ssh |
-| `src/db.rs` | SQLite, migrations (`PRAGMA user_version`), imports and history |
+| `src/db/` | SQLite: migrations (`PRAGMA user_version`), connections and imports, ignored destinations, history, layouts |
 | `src/model.rs` | data model and validation |
 | `src/ssh_config.rs` | reads ssh_config files (with `Include`) to import them |
 | `src/include.rs` | generated ssh_config file (`~/.ssh/config.d/sshh.conf`) |
