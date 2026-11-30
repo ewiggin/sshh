@@ -31,8 +31,8 @@
 //                   helpers (host(), app(), key(), ch(), alt()...) in a
 //                   #[cfg(test)] app/test_support.rs
 //
-// Every `TODO(refactor)` below marks where a block starts; `grep -n
-// 'TODO(refactor)' src/tui/app.rs` lists them. Move one module per commit,
+// Every `TODO(refactor)` below marks where a block starts; `grep -rn
+// 'TODO(refactor)' src/tui/app/` lists them. Move one module per commit,
 // with `cargo test` and `cargo clippy --all-targets` green after each.
 
 use std::collections::{HashMap, HashSet};
@@ -50,6 +50,10 @@ use super::form::{self, Form, FormEvent, FormKind};
 use crate::db::{HistoryEntry, Layout};
 use crate::model::{Host, HostData};
 use crate::theme::Theme;
+
+mod types;
+
+pub use types::{External, Pane, Request, SessionKey, SessionKind, SessionState};
 
 // TODO(refactor): move to app/help.rs (with HelpState and on_help_key).
 /// Lines of the help (`?`): key and description; empty ones separate groups.
@@ -120,99 +124,6 @@ pub enum Outcome {
     Quit,
 }
 
-// TODO(refactor): move External, SessionKind, SessionKey, Request and Pane to app/types.rs.
-/// Program run in the full terminal, suspending the TUI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum External {
-    Ssh,
-    SshCopyId,
-}
-
-/// What runs in an embedded session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionKind {
-    Ssh,
-    Sftp,
-}
-
-impl SessionKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Ssh => "ssh",
-            Self::Sftp => "sftp",
-        }
-    }
-}
-
-/// An embedded session: a connection and what runs in it. A connection can
-/// have an ssh and an sftp session at the same time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SessionKey {
-    pub host: i64,
-    pub kind: SessionKind,
-}
-
-impl SessionKey {
-    pub fn ssh(host: i64) -> Self {
-        Self { host, kind: SessionKind::Ssh }
-    }
-
-    pub fn sftp(host: i64) -> Self {
-        Self { host, kind: SessionKind::Sftp }
-    }
-}
-
-/// Operation the main loop must run.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Request {
-    Save { id: Option<i64>, data: Box<HostData> },
-    Delete { alias: String },
-    Copy(Box<HostData>),
-    /// Edit the focused form field with $EDITOR.
-    Editor,
-    Reload,
-    /// Open (or reopen, if it ended) an embedded session of a connection.
-    OpenSession(Box<Host>, SessionKind),
-    /// Open a session of each of these connections.
-    OpenSessions(Vec<(Host, SessionKind)>),
-    /// Save a layout, replacing the one with the same name.
-    SaveLayout(Layout),
-    RenameLayout { from: String, to: String },
-    /// Make a layout the one opened at startup (`None`: no default).
-    DefaultLayout(Option<String>),
-    DeleteLayout(String),
-    /// Close every session of a connection.
-    CloseSessions(i64),
-    /// Close every session.
-    CloseAllSessions,
-    /// Input for an embedded session.
-    Input(SessionKey, KeyEvent),
-    Paste(SessionKey, String),
-    /// Scroll a session's history (positive = back).
-    Scroll(SessionKey, isize),
-    /// Mouse event for a session's program, relative to its screen.
-    Mouse(SessionKey, MouseEvent),
-    /// Enter history mode (move, search and copy lines) in a session.
-    StartHistory(SessionKey),
-    /// Key for a session in history mode.
-    HistoryKey(SessionKey, KeyEvent),
-    /// Copy the text of a session's screen between two cells (row, column),
-    /// both included, in reading order.
-    CopySelection(SessionKey, (u16, u16), (u16, u16)),
-    External { program: External, host: Box<Host> },
-    /// Open the theme picker (the themes are read from disk).
-    Themes,
-    /// Save the theme in config.toml.
-    SaveTheme(String),
-    /// Save the list order in config.toml.
-    SaveSort(SortOrder),
-    /// Pin a connection to the top of the list (or unpin it).
-    Pin { id: i64, pinned: bool },
-}
-
-/// A pane of the terminal columns: (column, row inside the column).
-pub type Pane = (usize, usize);
-
 // TODO(refactor): move to app/mouse.rs.
 /// Text selected with the mouse in a pane, in cells (row, column) of its
 /// session screen. It stays highlighted until the next click or key.
@@ -241,14 +152,6 @@ impl MouseSelection {
         let to = if row == r1 { c1 + 1 } else { width };
         (from < to.min(width)).then_some((from, to.min(width)))
     }
-}
-
-// TODO(refactor): move to app/types.rs.
-/// State of the embedded session of a connection, kept in sync by the main loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionState {
-    Alive,
-    Ended,
 }
 
 /// Footer message; cleared on the next key press.
