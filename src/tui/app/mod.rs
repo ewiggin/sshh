@@ -38,8 +38,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
-use nucleo_matcher::{Config, Matcher, Utf32Str};
+use nucleo_matcher::{Config, Matcher};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::widgets::TableState;
@@ -51,6 +50,7 @@ use crate::theme::Theme;
 
 mod help;
 mod layouts;
+mod list;
 mod mouse;
 mod sort;
 mod tabs;
@@ -63,6 +63,7 @@ mod types;
 use layouts::MAX_LAYOUT_NAME;
 
 pub use help::{HELP, HelpState};
+pub use list::Entry;
 pub use mouse::MouseSelection;
 pub use sort::SortOrder;
 pub use tabs::ListTab;
@@ -116,15 +117,6 @@ pub enum Focus {
     Detail,
     /// The active terminal column: keys go to its ssh session.
     Terminal,
-}
-
-/// Visible row after filtering, with the positions (in chars) matching the
-/// search so they can be highlighted.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry {
-    pub index: usize,
-    pub alias_hl: Vec<usize>,
-    pub name_hl: Vec<usize>,
 }
 
 // TODO(refactor): App, new() and the accessors below stay in app/mod.rs.
@@ -477,108 +469,6 @@ impl App {
 
     pub fn error(&mut self, text: impl Into<String>) {
         self.status = Some(Status { text: text.into(), error: true });
-    }
-
-    // TODO(refactor): move select and refilter to app/list.rs (refilter is ~70 lines: split matching from sorting).
-    fn select(&mut self, index: usize) {
-        let selected = self.entries.len().checked_sub(1).map(|last| index.min(last));
-        if selected != self.table.selected() {
-            self.detail_scroll = 0;
-        }
-        self.table.select(selected);
-    }
-
-    /// Recomputes the visible rows. `#tag` words filter by tag (prefix match)
-    /// and the rest is fuzzy searched.
-    fn refilter(&mut self) {
-        let (tags, words): (Vec<&str>, Vec<&str>) =
-            self.query.split_whitespace().partition(|w| w.starts_with('#'));
-        let tags: Vec<String> = tags
-            .iter()
-            .map(|t| t[1..].to_lowercase())
-            .filter(|t| !t.is_empty())
-            .collect();
-        let words = words.join(" ");
-        let pattern = Pattern::parse(&words, CaseMatching::Smart, Normalization::Smart);
-
-        let mut order: Vec<usize> = (0..self.hosts.len()).collect();
-        let now = crate::db::now();
-        order.sort_by(|&a, &b| self.sort.compare(&self.hosts[a], &self.hosts[b], now));
-
-        let mut scored = Vec::new();
-        let mut buf = Vec::new();
-        let mut indices = Vec::new();
-        for index in order {
-            let host = &self.hosts[index];
-            let has_tags = tags.iter().all(|t| {
-                host.data.tags.iter().any(|ht| ht.to_lowercase().starts_with(t.as_str()))
-            });
-            if !has_tags {
-                continue;
-            }
-            let d = &host.data;
-            let alias_len = d.alias.chars().count();
-            let name = d.name.as_deref().unwrap_or_default();
-            let name_start = alias_len + 1;
-            let name_end = name_start + name.chars().count();
-            // The first two fields must be alias and name (see name_start).
-            let haystack = [
-                d.alias.as_str(),
-                name,
-                d.user.as_deref().unwrap_or_default(),
-                &d.hostname,
-                d.description.as_deref().unwrap_or_default(),
-                &d.tags.join(" "),
-            ]
-            .join(" ");
-            indices.clear();
-            let Some(score) =
-                pattern.indices(Utf32Str::new(&haystack, &mut buf), &mut self.matcher, &mut indices)
-            else {
-                continue;
-            };
-            indices.sort_unstable();
-            indices.dedup();
-            let pos = indices.iter().map(|&i| i as usize);
-            scored.push((
-                score,
-                Entry {
-                    index,
-                    alias_hl: pos.clone().filter(|&i| i < alias_len).collect(),
-                    name_hl: pos
-                        .filter(|&i| (name_start..name_end).contains(&i))
-                        .map(|i| i - name_start)
-                        .collect(),
-                },
-            ));
-        }
-        if !words.trim().is_empty() {
-            // Stable: equal scores keep the chosen order.
-            scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-        }
-        self.entries = scored.into_iter().map(|(_, e)| e).collect();
-        self.refresh_tags();
-    }
-
-    // TODO(refactor): move query_changed, move_by, scroll_detail and page to app/list.rs.
-    /// After the query changes, the best result is selected.
-    fn query_changed(&mut self) {
-        self.refilter();
-        self.select(0);
-        *self.table.offset_mut() = 0;
-    }
-
-    fn move_by(&mut self, delta: isize) {
-        let current = self.table.selected().unwrap_or(0) as isize;
-        self.select(current.saturating_add(delta).max(0) as usize);
-    }
-
-    fn scroll_detail(&mut self, delta: isize) {
-        self.detail_scroll = (self.detail_scroll as isize + delta).clamp(0, u16::MAX as isize) as u16;
-    }
-
-    fn page(&self) -> isize {
-        self.rows_area.height.max(1) as isize
     }
 
     // TODO(refactor): move to app/actions.rs.
@@ -1179,37 +1069,6 @@ impl App {
             _ => {}
         }
     }
-
-    // TODO(refactor): move to app/list.rs.
-    fn on_search_key(&mut self, key: KeyEvent, ctrl: bool) {
-        match key.code {
-            // The list is filtered while typing; Enter / Esc go back to it.
-            KeyCode::Esc | KeyCode::Enter => self.mode = Mode::Normal,
-            KeyCode::Down => self.move_by(1),
-            KeyCode::Up => self.move_by(-1),
-            KeyCode::Char('n' | 'j') if ctrl => self.move_by(1),
-            KeyCode::Char('p' | 'k') if ctrl => self.move_by(-1),
-            KeyCode::Char('u') if ctrl => {
-                self.query.clear();
-                self.query_changed();
-            }
-            KeyCode::Char('w') if ctrl => {
-                let trimmed = self.query.trim_end();
-                let cut = trimmed.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-                self.query.truncate(cut);
-                self.query_changed();
-            }
-            KeyCode::Backspace => {
-                self.query.pop();
-                self.query_changed();
-            }
-            KeyCode::Char(c) if !ctrl && !key.modifiers.contains(KeyModifiers::ALT) => {
-                self.query.push(c);
-                self.query_changed();
-            }
-            _ => {}
-        }
-    }
 }
 
 // TODO(refactor): split these tests next to the code they test (one `mod tests` per new module); helpers used by more than one module go to app/test_support.rs (host, app, key, ch, ctrl, alt, type_query, aliases, app_with_sessions, app_with_two_columns, names and columns are already there).
@@ -1217,32 +1076,6 @@ impl App {
 mod tests {
     use super::*;
     use super::test_support::*;
-
-    #[test]
-    fn empty_query_keeps_order() {
-        assert_eq!(aliases(&app()), ["web1", "db1", "dev"]);
-    }
-
-    #[test]
-    fn fuzzy_search_and_highlight() {
-        let mut app = app();
-        type_query(&mut app, "dat");
-        assert_eq!(aliases(&app)[0], "db1");
-        assert_eq!(app.entries[0].name_hl, [0, 1, 2]);
-        assert!(app.entries[0].alias_hl.is_empty());
-    }
-
-    #[test]
-    fn tag_filter() {
-        let mut app = app();
-        type_query(&mut app, "#pro");
-        assert_eq!(aliases(&app), ["web1", "db1"]);
-        type_query(&mut app, " db");
-        // Fuzzy: web1 matches too ("proDuction … weB1"), but scores lower.
-        assert_eq!(aliases(&app)[0], "db1");
-        type_query(&mut app, " #db");
-        assert_eq!(aliases(&app), ["db1"]);
-    }
 
     #[test]
     fn vim_navigation() {
@@ -1282,24 +1115,6 @@ mod tests {
         assert_eq!(app.outcome, None);
         app.on_key(ch('q'));
         assert_eq!(app.outcome, Some(Outcome::Quit));
-    }
-
-    #[test]
-    fn search_filters_while_typing_and_space_connects() {
-        let mut app = app();
-        type_query(&mut app, "#prod");
-        assert_eq!(aliases(&app), ["web1", "db1"]);
-        // In the search box Space is part of the query.
-        app.on_key(ch(' '));
-        assert_eq!(app.query, "#prod ");
-        app.on_key(ctrl('j'));
-        app.on_key(key(KeyCode::Enter));
-        assert!(matches!(app.mode, Mode::Normal));
-        assert_eq!(app.query, "#prod ");
-        assert_eq!(app.request, None);
-        app.on_key(ch(' '));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.data.alias == "db1"));
-        assert_eq!(app.focus, Focus::Terminal);
     }
 
     #[test]
