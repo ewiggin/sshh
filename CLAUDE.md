@@ -59,7 +59,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
   History mode (`session/copy_mode.rs`, `CopyMode`, `Alt-s`): snapshot of history+screen, line cursor/selection, search;
   keys routed via `Request::HistoryKey` while the id is in `App::history_sessions`. The loop polls crossterm
   with a short timeout and redraws when a session reader thread sets `dirty`.
-  `form.rs` = add/edit/wizard form. `ui.rs` = rendering. `term.rs` = terminal, $EDITOR, external
+  `form.rs` = add/edit/wizard form. `ui/` = rendering (`mod.rs` = `draw` + colors/styles; `list`, `detail`, `panes`, `footer`, `dialogs`). `term.rs` = terminal, $EDITOR, external
   programs (`run_external` suspends/resumes the TUI; never `exec` from the TUI or sessions die) and
   clipboard (pbcopy on macOS, wl-copy/xclip, OSC 52 fallback).
 - List pane tabs (`App::tab`, `ListTab`): Connections, Tags and Layouts (`[`/`]`, click on the title via
@@ -102,7 +102,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
 ## Development
 - `cargo test`, `cargo clippy --all-targets`, `make lint-man`.
 - Docs to keep in sync when changing subcommands, options or shortcuts: `README.md`, the TUI help
-  (`ui::draw_help`, footer hints) and the man page `man/sshh.1` (roff, written by hand).
+  (`app::HELP`, drawn by `ui/dialogs.rs`; footer hints in `ui/footer.rs`) and the man page `man/sshh.1` (roff, written by hand).
 - Workflow for every change: 1) make the change (code + tests + docs above), 2) commit it,
   3) add its release note under `## Unreleased` in `CHANGES.md` (create the section if the last
   release removed it; user-visible changes only) and commit that too.

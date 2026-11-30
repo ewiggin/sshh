@@ -818,7 +818,7 @@ tmux capture-pane -p -t t
 | `src/theme.rs` | color themes: loading, config file and palette applied after drawing (`themes/` = built-in ones) |
 | `src/tui/app/` | TUI state and event handling (no terminal; testable), one file per area: list, panes, keys, mouse… |
 | `src/tui/form.rs` | add/edit form and wizard |
-| `src/tui/ui.rs` | rendering |
+| `src/tui/ui/` | rendering: list, details, panes, footer and dialogs |
 | `src/tui/session/` | embedded sessions: ssh in a pseudo terminal + VT100 emulator; history mode, answers to terminal queries, key/mouse encoding |
 | `src/tui/term.rs` | terminal, `$EDITOR`, external programs and clipboard |
 
