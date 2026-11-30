@@ -325,18 +325,12 @@ impl App {
                 self.focus_stacked(true);
             }
             KeyCode::Char('k') | KeyCode::Up if in_terminal && self.stacked => self.focus_stacked(false),
-            KeyCode::Char('h') | KeyCode::Left if in_terminal && self.stacked => {
-                self.focus = Focus::List;
-                self.zoomed = false;
-            }
+            KeyCode::Char('h') | KeyCode::Left if in_terminal && self.stacked => self.focus_list(),
             // Focus, like vim; the list is the leftmost column.
             KeyCode::Char('h') | KeyCode::Left if in_terminal && column > 0 => {
                 self.focus_pane(column - 1, row);
             }
-            KeyCode::Char('h') | KeyCode::Left => {
-                self.focus = Focus::List;
-                self.zoomed = false;
-            }
+            KeyCode::Char('h') | KeyCode::Left => self.focus_list(),
             KeyCode::Char('l') | KeyCode::Right if in_terminal => self.focus_pane(column + 1, row),
             KeyCode::Char('l') | KeyCode::Right => self.focus_pane(0, row),
             KeyCode::Char('j') | KeyCode::Down if in_terminal => self.focus_pane(column, row + 1),
@@ -356,57 +350,15 @@ impl App {
             KeyCode::Char('v') => self.open_in_column(SessionKind::Ssh, true),
             KeyCode::Char('-') => self.open_below(),
             // History mode for the active pane's session.
-            KeyCode::Char('s') => {
-                if let Some(key) = self.active_key().filter(|k| self.sessions.contains_key(k)) {
-                    self.focus_pane(column, row);
-                    if !self.history_sessions.contains(&key) {
-                        self.request = Some(Request::StartHistory(key));
-                    }
-                }
-            }
-            KeyCode::Char('w') => {
-                let pane = if in_terminal {
-                    Some((column, row))
-                } else {
-                    let host = self.selected_host().map(|h| h.id);
-                    self.columns.iter().enumerate().find_map(|(c, panes)| {
-                        panes.iter().position(|k| Some(k.host) == host).map(|r| (c, r))
-                    })
-                };
-                if let Some(pane) = pane {
-                    self.remove_pane(pane);
-                    if in_terminal && !self.columns.is_empty() {
-                        self.focus_pane(self.active_column, self.active_row);
-                    }
-                }
-            }
+            KeyCode::Char('s') => self.start_history(),
+            KeyCode::Char('w') => self.close_pane(),
             // Full screen for the active pane, inside sshh.
-            KeyCode::Char('f' | 'z') if !self.columns.is_empty() => {
-                self.zoomed = !self.zoomed;
-                if self.zoomed {
-                    self.focus_pane(column, row);
-                }
-            }
-            KeyCode::Char('f' | 'z') => {}
+            KeyCode::Char('f' | 'z') => self.toggle_zoom(),
             // Broadcast: what is typed in a pane goes to every visible one.
-            KeyCode::Char('a') if self.broadcast => {
-                self.broadcast = false;
-                self.info("Broadcast off");
-            }
-            KeyCode::Char('a') if self.columns.is_empty() => self.error("Broadcast needs an open pane"),
-            KeyCode::Char('a') => {
-                self.broadcast = true;
-                self.info("Broadcast on: keys go to every visible pane (Alt-a stops it)");
-            }
+            KeyCode::Char('a') => self.toggle_broadcast(),
             // With Shift, move: H/L the column, J stacks the pane, K unstacks it.
-            KeyCode::Char('H') if in_terminal && column > 0 => {
-                self.columns.swap(column, column - 1);
-                self.focus_pane(column - 1, row);
-            }
-            KeyCode::Char('L') if in_terminal && column + 1 < self.columns.len() => {
-                self.columns.swap(column, column + 1);
-                self.focus_pane(column + 1, row);
-            }
+            KeyCode::Char('H') if in_terminal => self.move_column(false),
+            KeyCode::Char('L') if in_terminal => self.move_column(true),
             KeyCode::Char('J') if in_terminal => self.stack_pane(),
             KeyCode::Char('K') if in_terminal => self.unstack_pane(),
             KeyCode::Char('H' | 'L' | 'J' | 'K') => {}

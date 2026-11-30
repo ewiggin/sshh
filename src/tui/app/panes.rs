@@ -349,6 +349,77 @@ impl App {
         self.columns[self.active_column][self.active_row] = candidates[next % candidates.len()];
         self.focus_pane(self.active_column, self.active_row);
     }
+
+    /// Alt-h from the leftmost column: back to the list.
+    pub(super) fn focus_list(&mut self) {
+        self.focus = Focus::List;
+        self.zoomed = false;
+    }
+
+    /// Alt-s: history mode for the active pane's session.
+    pub(super) fn start_history(&mut self) {
+        if let Some(key) = self.active_key().filter(|k| self.sessions.contains_key(k)) {
+            self.focus_pane(self.active_column, self.active_row);
+            if !self.history_sessions.contains(&key) {
+                self.request = Some(Request::StartHistory(key));
+            }
+        }
+    }
+
+    /// Alt-w: closes the active pane or, from the list, the first pane of the
+    /// selected connection. Its session keeps running.
+    pub(super) fn close_pane(&mut self) {
+        let in_terminal = self.focus == Focus::Terminal;
+        let pane = if in_terminal {
+            Some((self.active_column, self.active_row))
+        } else {
+            let host = self.selected_host().map(|h| h.id);
+            self.columns
+                .iter()
+                .enumerate()
+                .find_map(|(c, panes)| panes.iter().position(|k| Some(k.host) == host).map(|r| (c, r)))
+        };
+        if let Some(pane) = pane {
+            self.remove_pane(pane);
+            if in_terminal && !self.columns.is_empty() {
+                self.focus_pane(self.active_column, self.active_row);
+            }
+        }
+    }
+
+    /// Alt-f / Alt-z: full screen for the active pane, inside sshh.
+    pub(super) fn toggle_zoom(&mut self) {
+        if self.columns.is_empty() {
+            return;
+        }
+        self.zoomed = !self.zoomed;
+        if self.zoomed {
+            self.focus_pane(self.active_column, self.active_row);
+        }
+    }
+
+    /// Alt-a: broadcast on/off.
+    pub(super) fn toggle_broadcast(&mut self) {
+        if self.broadcast {
+            self.broadcast = false;
+            self.info("Broadcast off");
+        } else if self.columns.is_empty() {
+            self.error("Broadcast needs an open pane");
+        } else {
+            self.broadcast = true;
+            self.info("Broadcast on: keys go to every visible pane (Alt-a stops it)");
+        }
+    }
+
+    /// Alt-H / Alt-L: swaps the active column with its left / right neighbour.
+    pub(super) fn move_column(&mut self, right: bool) {
+        let (column, row) = (self.active_column, self.active_row);
+        let to = if right { column.checked_add(1) } else { column.checked_sub(1) };
+        if let Some(to) = to.filter(|&to| to < self.columns.len()) {
+            self.columns.swap(column, to);
+            self.focus_pane(to, row);
+        }
+    }
 }
 
 #[cfg(test)]
