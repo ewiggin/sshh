@@ -2,7 +2,7 @@
 
 All notable changes to sshh, newest first. Versions match the git tags `vX.Y.Z`.
 
-## Unreleased
+## 0.9.5 — 2026-11-30
 
 - **Favorites and frecency.** `*` pins a connection to the top of the list (marked `★`; again to
   unpin). The list is now sorted by frecency by default (connections weighted by how recent they
