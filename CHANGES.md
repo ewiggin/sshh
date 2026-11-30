@@ -2,7 +2,7 @@
 
 All notable changes to sshh, newest first. Versions match the git tags `vX.Y.Z`.
 
-## Unreleased
+## 0.10.0 — 2026-11-30
 
 - **Custom shortcuts.** The pane shortcuts (the `Alt` keys) can be changed in a `[keys]` table of
   `~/.config/sshh/config.toml` (e.g. `zoom = "ctrl-alt-z"`); the help and the footer show the keys in
