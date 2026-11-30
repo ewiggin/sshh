@@ -3,6 +3,8 @@
 SSH connection manager in Rust: TUI (ratatui + crossterm, keyboard and mouse) and `ssh` wrapper.
 Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
 
+Coding principles (clean code, KISS, SOLID, TUI architecture): @AGENTS.md
+
 ## Principles
 - **Never reimplement SSH**: always `exec` the system `ssh` (`connect::exec_ssh`).
   sshh must never get in the way of a connection: if the parser or the DB fails, warn and pass the

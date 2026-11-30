@@ -11,7 +11,7 @@ repository = "https://github.com/ewiggin/sshh"
 readme = "README.md"
 keywords = ["ssh", "tui", "terminal", "connection-manager", "cli"]
 categories = ["command-line-utilities"]
-exclude = ["/.github", "/scripts", "/install.sh", "/CLAUDE.md", "/dist"]
+exclude = ["/.github", "/scripts", "/install.sh", "/CLAUDE.md", "/AGENTS.md", "/dist"]
 
 [[bin]]
 name = "sshh"
