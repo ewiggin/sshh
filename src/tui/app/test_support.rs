@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, Mode, SessionKey, SessionState};
+use crate::db::Layout;
 use crate::model::{Host, HostData};
 
 pub(super) fn host(id: i64, alias: &str, name: &str, tags: &[&str]) -> Host {
@@ -97,4 +98,10 @@ pub(super) fn columns(app: &App) -> Vec<String> {
             aliases.join("/")
         })
         .collect()
+}
+
+/// Layout 'ops': columns [web1, db1 (sftp)], [99] and [dev].
+pub(super) fn layout() -> Layout {
+    // Connection 99 no longer exists.
+    Layout { name: "ops".into(), columns: vec![vec![(1, false), (2, true)], vec![(99, false)], vec![(3, false)]], default: false }
 }
