@@ -51,7 +51,12 @@ impl Session {
     ) -> Result<Self> {
         let (rows, cols) = (rows.max(2), cols.max(2));
         let pair = native_pty_system()
-            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| anyhow!("{e:#}"))
             .context("opening a pseudo terminal")?;
         let mut cmd = CommandBuilder::new(program);
@@ -65,9 +70,13 @@ impl Session {
         // Only the child needs the slave side; dropping ours lets reads end at exit.
         drop(pair.slave);
 
-        let mut reader = pair.master.try_clone_reader().map_err(|e| anyhow!("{e:#}"))?;
-        let writer: Writer =
-            Arc::new(Mutex::new(pair.master.take_writer().map_err(|e| anyhow!("{e:#}"))?));
+        let mut reader = pair
+            .master
+            .try_clone_reader()
+            .map_err(|e| anyhow!("{e:#}"))?;
+        let writer: Writer = Arc::new(Mutex::new(
+            pair.master.take_writer().map_err(|e| anyhow!("{e:#}"))?,
+        ));
         let parser = Arc::new(Mutex::new(vt100::Parser::new_with_callbacks(
             rows,
             cols,
@@ -172,7 +181,10 @@ impl Session {
         let (mode, encoding) = {
             let parser = self.parser();
             let screen = parser.screen();
-            (screen.mouse_protocol_mode(), screen.mouse_protocol_encoding())
+            (
+                screen.mouse_protocol_mode(),
+                screen.mouse_protocol_encoding(),
+            )
         };
         if let Some(bytes) = mouse_bytes(event, mode, encoding) {
             self.write(&bytes);
@@ -200,14 +212,19 @@ impl Session {
         let screen = parser.screen();
         let cols = screen.size().1;
         let text = screen.contents_between(start.0, start.1, end.0, (end.1 + 1).min(cols));
-        text.lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+        text.lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Scrolls the view back (positive) or forward (negative) through history.
     pub fn scroll(&mut self, delta: isize) {
         let mut parser = self.parser();
         let current = parser.screen().scrollback() as isize;
-        parser.screen_mut().set_scrollback((current + delta).max(0) as usize);
+        parser
+            .screen_mut()
+            .set_scrollback((current + delta).max(0) as usize);
     }
 
     pub fn resize(&mut self, rows: u16, cols: u16) {
@@ -217,7 +234,12 @@ impl Session {
         }
         self.size = (rows, cols);
         self.parser().screen_mut().set_size(rows, cols);
-        let _ = self.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+        let _ = self.master.resize(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        });
     }
 }
 
@@ -237,7 +259,12 @@ fn session_with_lines(count: usize) -> Session {
     let session =
         Session::spawn(Path::new("/bin/sh"), &["-c".into(), script], 10, 40, dirty).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !session.parser().screen().contents().contains(&format!("line{count}")) {
+    while !session
+        .parser()
+        .screen()
+        .contents()
+        .contains(&format!("line{count}"))
+    {
         assert!(std::time::Instant::now() < deadline);
         thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -271,12 +298,19 @@ mod tests {
         session.write(b"hello\r");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !session.parser().screen().contents().contains("got:hello") {
-            assert!(std::time::Instant::now() < deadline, "{}", session.parser().screen().contents());
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{}",
+                session.parser().screen().contents()
+            );
             thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(dirty.load(Ordering::Acquire));
         while !session.poll_exit() {
-            assert!(std::time::Instant::now() < deadline, "the program did not exit");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the program did not exit"
+            );
             thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(session.exit(), Some("session ended"));
@@ -284,4 +318,3 @@ mod tests {
         assert_eq!(session.parser().screen().size(), (20, 80));
     }
 }
-

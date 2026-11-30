@@ -36,7 +36,11 @@ pub fn default_path() -> Option<PathBuf> {
 
 pub fn parse_file(path: &Path) -> Result<Parsed> {
     let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let mut parser = Parser { base, parsed: Parsed::default(), block: None };
+    let mut parser = Parser {
+        base,
+        parsed: Parsed::default(),
+        block: None,
+    };
     parser.file(path, 0)?;
     parser.finish_block();
     Ok(parser.parsed)
@@ -44,7 +48,11 @@ pub fn parse_file(path: &Path) -> Result<Parsed> {
 
 #[cfg(test)]
 fn parse_str(text: &str, base: &Path) -> Parsed {
-    let mut parser = Parser { base: base.to_path_buf(), parsed: Parsed::default(), block: None };
+    let mut parser = Parser {
+        base: base.to_path_buf(),
+        parsed: Parsed::default(),
+        block: None,
+    };
     parser.text(text, 0).unwrap();
     parser.finish_block();
     parser.parsed
@@ -64,7 +72,8 @@ struct Parser {
 
 impl Parser {
     fn file(&mut self, path: &Path, depth: usize) -> Result<()> {
-        let text = fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let text =
+            fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         self.text(&text, depth)
     }
 
@@ -91,7 +100,10 @@ impl Parser {
                 }
                 "match" => {
                     self.finish_block();
-                    self.parsed.ignored.push(Ignored { pattern: line.to_string(), reason: "Match block" });
+                    self.parsed.ignored.push(Ignored {
+                        pattern: line.to_string(),
+                        reason: "Match block",
+                    });
                 }
                 "include" => {
                     for pattern in value.split_whitespace() {
@@ -113,7 +125,10 @@ impl Parser {
         let mut aliases = Vec::new();
         for pattern in patterns.split_whitespace() {
             if pattern.contains(['*', '?', '!']) {
-                self.parsed.ignored.push(Ignored { pattern: pattern.into(), reason: "wildcard pattern" });
+                self.parsed.ignored.push(Ignored {
+                    pattern: pattern.into(),
+                    reason: "wildcard pattern",
+                });
             } else {
                 aliases.push(pattern.to_string());
             }
@@ -130,9 +145,14 @@ impl Parser {
     }
 
     fn finish_block(&mut self) {
-        let Some(block) = self.block.take() else { return };
+        let Some(block) = self.block.take() else {
+            return;
+        };
         for alias in block.aliases {
-            let mut data = HostData { alias: alias.clone(), ..block.data.clone() };
+            let mut data = HostData {
+                alias: alias.clone(),
+                ..block.data.clone()
+            };
             if data.hostname.is_empty() {
                 // Without HostName, ssh connects to the Host name itself.
                 data.hostname = alias;
@@ -151,7 +171,11 @@ impl Parser {
             return Ok(());
         }
         let path = expand_home(pattern);
-        let path = if path.is_absolute() { path } else { self.base.join(path) };
+        let path = if path.is_absolute() {
+            path
+        } else {
+            self.base.join(path)
+        };
         for file in glob(&path) {
             if file.file_name().is_some_and(|n| n == GENERATED_FILE_NAME) {
                 continue;
@@ -190,7 +214,11 @@ fn merge(into: &mut HostData, from: HostData) {
     into.proxy_jump = into.proxy_jump.take().or(from.proxy_jump);
     into.notes = into.notes.take().or(from.notes);
     for opt in from.extra_options {
-        if !into.extra_options.iter().any(|o| o.key.eq_ignore_ascii_case(&opt.key)) {
+        if !into
+            .extra_options
+            .iter()
+            .any(|o| o.key.eq_ignore_ascii_case(&opt.key))
+        {
             into.extra_options.push(opt);
         }
     }
@@ -211,13 +239,23 @@ fn glob(path: &Path) -> Vec<PathBuf> {
         return vec![];
     };
     if !name.contains(['*', '?']) {
-        return if path.is_file() { vec![path.to_path_buf()] } else { vec![] };
+        return if path.is_file() {
+            vec![path.to_path_buf()]
+        } else {
+            vec![]
+        };
     }
     let dir = path.parent().unwrap_or(Path::new("."));
-    let Ok(entries) = fs::read_dir(dir) else { return vec![] };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_str().is_some_and(|n| wildcard_match(name, n)))
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| wildcard_match(name, n))
+        })
         .map(|e| e.path())
         .filter(|p| p.is_file())
         .collect();
@@ -301,14 +339,28 @@ Host ovtest
         assert_eq!(ov.port, Some(2200));
         assert_eq!(ov.identity_file.as_deref(), Some("~/.ssh/a"));
         assert_eq!(ov.notes.as_deref(), Some("Test server\nfor OV"));
-        let extra: Vec<_> = ov.extra_options.iter().map(|o| format!("{}={}", o.key, o.value)).collect();
-        assert_eq!(extra, ["IdentityFile=~/.ssh/b", "LocalForward=8080 localhost:80", "ForwardAgent=yes"]);
+        let extra: Vec<_> = ov
+            .extra_options
+            .iter()
+            .map(|o| format!("{}={}", o.key, o.value))
+            .collect();
+        assert_eq!(
+            extra,
+            [
+                "IdentityFile=~/.ssh/b",
+                "LocalForward=8080 localhost:80",
+                "ForwardAgent=yes"
+            ]
+        );
 
         assert_eq!(host(&p, "web2").proxy_jump.as_deref(), Some("bastion"));
         assert_eq!(host(&p, "web2").hostname, "web.example.com");
         // Without HostName the alias itself is used; quotes are stripped.
         let bastion = host(&p, "bastion");
-        assert_eq!((bastion.hostname.as_str(), bastion.user.as_deref()), ("bastion", Some("jump user")));
+        assert_eq!(
+            (bastion.hostname.as_str(), bastion.user.as_deref()),
+            ("bastion", Some("jump user"))
+        );
     }
 
     #[test]
@@ -325,7 +377,11 @@ Host ovtest
         fs::write(dir.join("config"), "Include config.d/*.conf\nHost main\n").unwrap();
         fs::write(dir.join("config.d/a.conf"), "Host a\n  User x\n").unwrap();
         fs::write(dir.join("config.d/b.txt"), "Host no\n").unwrap();
-        fs::write(dir.join("config.d").join(GENERATED_FILE_NAME), "Host generated\n").unwrap();
+        fs::write(
+            dir.join("config.d").join(GENERATED_FILE_NAME),
+            "Host generated\n",
+        )
+        .unwrap();
 
         let p = parse_file(&dir.join("config")).unwrap();
         let aliases: Vec<_> = p.hosts.iter().map(|h| h.alias.as_str()).collect();

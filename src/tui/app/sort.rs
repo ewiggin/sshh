@@ -52,7 +52,9 @@ impl SortOrder {
                 .cmp(&frecency(a, now))
                 .then_with(|| recent(a).cmp(&recent(b)))
                 .then_with(|| alias(a).cmp(&alias(b))),
-            Self::Recent => recent(a).cmp(&recent(b)).then_with(|| alias(a).cmp(&alias(b))),
+            Self::Recent => recent(a)
+                .cmp(&recent(b))
+                .then_with(|| alias(a).cmp(&alias(b))),
             Self::MostUsed => b
                 .use_count
                 .cmp(&a.use_count)
@@ -119,7 +121,10 @@ mod tests {
         assert_eq!(aliases(&app), ["b", "A", "c", "d"]);
         app.on_key(ch('o'));
         assert_eq!(app.sort, SortOrder::Recent);
-        assert_eq!(app.request.take(), Some(Request::SaveSort(SortOrder::Recent)));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::SaveSort(SortOrder::Recent))
+        );
         assert_eq!(aliases(&app), ["c", "b", "A", "d"]);
         app.on_key(ch('o'));
         assert_eq!(app.sort, SortOrder::MostUsed);

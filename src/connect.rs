@@ -15,7 +15,9 @@ use std::{env, fs};
 use anyhow::{Context, Result, anyhow};
 
 use crate::db::Db;
-use crate::model::{Endpoint, Host, HostData, config_value, local_user, tmux_command, validate_alias};
+use crate::model::{
+    Endpoint, Host, HostData, config_value, local_user, tmux_command, validate_alias,
+};
 use crate::ssh_args::{self, Destination, SshInvocation};
 use crate::tui::{self, WizardOutcome};
 
@@ -41,12 +43,16 @@ pub fn run(args: Vec<String>) -> Result<Infallible> {
     let inv = match ssh_args::parse(&args) {
         Ok(inv) => inv,
         Err(e) => {
-            debug(format_args!("could not parse the arguments ({e}); passing them through"));
+            debug(format_args!(
+                "could not parse the arguments ({e}); passing them through"
+            ));
             return exec_ssh(&args);
         }
     };
     let Some((dest_index, dest)) = &inv.destination else {
-        debug(format_args!("no destination; passing the arguments through"));
+        debug(format_args!(
+            "no destination; passing the arguments through"
+        ));
         return exec_ssh(&args);
     };
     let final_args = match prepare(&args, &inv, *dest_index, dest) {
@@ -71,7 +77,10 @@ fn prepare(
     let mut db = Db::open_default()?;
     let (host_id, final_args) = match resolve(&db, args, inv, dest)? {
         Resolution::Alias(host) => {
-            debug(format_args!("'{}' is the alias of a saved connection", dest.host));
+            debug(format_args!(
+                "'{}' is the alias of a saved connection",
+                dest.host
+            ));
             let mut final_args = alias_args(args, dest_index, inv, &host);
             // A tty is needed for tmux; without one (scripts, pipes) ssh runs as usual.
             if std::io::stdin().is_terminal() {
@@ -80,7 +89,10 @@ fn prepare(
             (host.id, final_args)
         }
         Resolution::Target(host) => {
-            debug(format_args!("'{dest}' matches saved connection '{}'", host.data.alias));
+            debug(format_args!(
+                "'{dest}' matches saved connection '{}'",
+                host.data.alias
+            ));
             (host.id, args.to_vec())
         }
         Resolution::Unknown(target) => {
@@ -102,7 +114,9 @@ fn prepare(
                 WizardOutcome::Skipped => return Ok(Some(args.to_vec())),
                 WizardOutcome::Ignored => {
                     db.ignore(&endpoint)?;
-                    eprintln!("sshh: won't ask again for {endpoint} (undo with `sshh ignore rm {endpoint}`)");
+                    eprintln!(
+                        "sshh: won't ask again for {endpoint} (undo with `sshh ignore rm {endpoint}`)"
+                    );
                     return Ok(Some(args.to_vec()));
                 }
                 WizardOutcome::Aborted => return Ok(None),
@@ -117,7 +131,12 @@ fn prepare(
     Ok(Some(final_args))
 }
 
-fn resolve(db: &Db, args: &[String], inv: &SshInvocation, dest: &Destination) -> Result<Resolution> {
+fn resolve(
+    db: &Db,
+    args: &[String],
+    inv: &SshInvocation,
+    dest: &Destination,
+) -> Result<Resolution> {
     if let Some(host) = db.find_by_alias(&dest.host)? {
         return Ok(Resolution::Alias(host));
     }
@@ -138,7 +157,6 @@ fn wizard_enabled() -> bool {
         && std::io::stderr().is_terminal()
 }
 
-
 /// Asks `ssh -G` for the effective destination; if that fails, uses what is in
 /// the arguments.
 fn resolve_target(args: &[String], inv: &SshInvocation, dest: &Destination) -> Target {
@@ -150,7 +168,9 @@ fn resolve_target(args: &[String], inv: &SshInvocation, dest: &Destination) -> T
             .stderr(Stdio::null())
             .output()
             .ok()?;
-        out.status.success().then(|| parse_ssh_g(&String::from_utf8_lossy(&out.stdout)))?
+        out.status
+            .success()
+            .then(|| parse_ssh_g(&String::from_utf8_lossy(&out.stdout)))?
     });
     from_ssh.unwrap_or_else(|| Target {
         hostname: dest.host.clone(),
@@ -162,7 +182,11 @@ fn resolve_target(args: &[String], inv: &SshInvocation, dest: &Destination) -> T
 
 impl Target {
     fn endpoint(&self) -> Endpoint {
-        Endpoint { user: self.user.clone(), hostname: self.hostname.clone(), port: self.port }
+        Endpoint {
+            user: self.user.clone(),
+            hostname: self.hostname.clone(),
+            port: self.port,
+        }
     }
 }
 
@@ -184,7 +208,11 @@ fn parse_ssh_g(output: &str) -> Option<Target> {
     let value = |key: &str| {
         output
             .lines()
-            .find_map(|l| l.split_once(' ').filter(|(k, _)| *k == key).map(|(_, v)| v.trim()))
+            .find_map(|l| {
+                l.split_once(' ')
+                    .filter(|(k, _)| *k == key)
+                    .map(|(_, v)| v.trim())
+            })
             .filter(|v| !v.is_empty() && *v != "none")
             .map(String::from)
     };
@@ -217,7 +245,11 @@ fn suggest_alias(host: &str) -> String {
     } else {
         host.split('.').next().unwrap_or(host)
     };
-    if validate_alias(alias).is_ok() { alias.to_string() } else { String::new() }
+    if validate_alias(alias).is_ok() {
+        alias.to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// ssh binary and arguments to connect to a saved connection from the TUI
@@ -233,7 +265,12 @@ pub fn session_command(db: &Db, host: &Host) -> Result<(PathBuf, Vec<String>)> {
 /// Arguments for another OpenSSH tool that accepts `-o` (sftp, ssh-copy-id…):
 /// the connection options followed by the alias.
 pub fn tool_args(host: &Host) -> Vec<String> {
-    alias_args(std::slice::from_ref(&host.data.alias), 0, &SshInvocation::default(), host)
+    alias_args(
+        std::slice::from_ref(&host.data.alias),
+        0,
+        &SshInvocation::default(),
+        host,
+    )
 }
 
 /// ssh command equivalent to a connection, to copy it and use it outside sshh.
@@ -260,7 +297,11 @@ pub fn ssh_command(d: &HostData) -> String {
         None => d.hostname.clone(),
     });
     parts.extend(d.tmux_session.as_deref().map(tmux_command));
-    parts.iter().map(|p| shell_quote(p)).collect::<Vec<_>>().join(" ")
+    parts
+        .iter()
+        .map(|p| shell_quote(p))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Inserts a `-o Key=Value` before the destination for every connection option
@@ -287,10 +328,17 @@ fn alias_args(args: &[String], dest_index: usize, inv: &SshInvocation, host: &Ho
 /// interactive shell, asks for a tty (`-t`, first) and attaches to the
 /// session instead (remote command, last). `args` must have no remote command.
 fn with_tmux(mut args: Vec<String>, inv: &SshInvocation, data: &HostData) -> Vec<String> {
-    let Some(name) = &data.tmux_session else { return args };
-    let own_command = data.extra_options.iter().any(|o| o.key.eq_ignore_ascii_case("RemoteCommand"));
+    let Some(name) = &data.tmux_session else {
+        return args;
+    };
+    let own_command = data
+        .extra_options
+        .iter()
+        .any(|o| o.key.eq_ignore_ascii_case("RemoteCommand"));
     if !inv.interactive_shell() || own_command {
-        debug(format_args!("not an interactive shell; tmux session '{name}' not used"));
+        debug(format_args!(
+            "not an interactive shell; tmux session '{name}' not used"
+        ));
         return args;
     }
     debug(format_args!("attaching to tmux session '{name}'"));
@@ -399,7 +447,10 @@ mod tests {
     fn parses_ssh_g_output() {
         let out = "user deploy\nhostname 10.0.0.5\nport 2222\nproxyjump none\n";
         let t = parse_ssh_g(out).unwrap();
-        assert_eq!((t.hostname.as_str(), t.user.as_str(), t.port), ("10.0.0.5", "deploy", 2222));
+        assert_eq!(
+            (t.hostname.as_str(), t.user.as_str(), t.port),
+            ("10.0.0.5", "deploy", 2222)
+        );
         assert_eq!(t.proxy_jump, None);
         assert!(parse_ssh_g("garbage").is_none());
     }
@@ -415,32 +466,53 @@ mod tests {
     #[test]
     fn copyable_command() {
         let d = &host().data;
-        assert_eq!(ssh_command(d), "ssh -p 2222 -i '~/.ssh/my key' deploy@10.0.0.5");
-        let plain = HostData { hostname: "h".into(), ..Default::default() };
+        assert_eq!(
+            ssh_command(d),
+            "ssh -p 2222 -i '~/.ssh/my key' deploy@10.0.0.5"
+        );
+        let plain = HostData {
+            hostname: "h".into(),
+            ..Default::default()
+        };
         assert_eq!(ssh_command(&plain), "ssh h");
     }
 
     #[test]
     fn shell_quoting() {
         assert_eq!(shell_quote("-p"), "-p");
-        assert_eq!(shell_quote("IdentityFile=\"~/a b\""), "'IdentityFile=\"~/a b\"'");
+        assert_eq!(
+            shell_quote("IdentityFile=\"~/a b\""),
+            "'IdentityFile=\"~/a b\"'"
+        );
         assert_eq!(shell_quote("it's"), r"'it'\''s'");
         assert_eq!(shell_quote(""), "''");
     }
 
     #[test]
     fn tmux_session_only_for_interactive_shells() {
-        let data = HostData { tmux_session: Some("mario".into()), ..host().data };
+        let data = HostData {
+            tmux_session: Some("mario".into()),
+            ..host().data
+        };
         let tmux = |cmd: &str| {
             let args: Vec<String> = cmd.split_whitespace().map(String::from).collect();
             with_tmux(args.clone(), &ssh_args::parse(&args).unwrap(), &data).join(" ")
         };
-        assert_eq!(tmux("-v web"), "-t -v web tmux new-session -A -s mario || exec $SHELL -l");
+        assert_eq!(
+            tmux("-v web"),
+            "-t -v web tmux new-session -A -s mario || exec $SHELL -l"
+        );
         assert_eq!(tmux("web uptime"), "web uptime");
         assert_eq!(tmux("-N -L 1:h:1 web"), "-N -L 1:h:1 web");
         let mut own = data.clone();
-        own.extra_options.push(crate::model::SshOption { key: "remotecommand".into(), value: "top".into() });
-        assert_eq!(with_tmux(vec!["web".into()], &SshInvocation::default(), &own), ["web"]);
+        own.extra_options.push(crate::model::SshOption {
+            key: "remotecommand".into(),
+            value: "top".into(),
+        });
+        assert_eq!(
+            with_tmux(vec!["web".into()], &SshInvocation::default(), &own),
+            ["web"]
+        );
         assert_eq!(
             ssh_command(&data),
             "ssh -t -p 2222 -i '~/.ssh/my key' deploy@10.0.0.5 'tmux new-session -A -s mario || exec $SHELL -l'"

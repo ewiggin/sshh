@@ -32,7 +32,11 @@ const FIELDS: [(&str, &str, u16); 12] = [
     ("Port", "22 by default", 1),
     ("Identity", "e.g. ~/.ssh/id_ed25519", 1),
     ("ProxyJump", "e.g. bastion or user@host:port", 1),
-    ("tmux", "remote session to keep the shell alive, e.g. your name", 1),
+    (
+        "tmux",
+        "remote session to keep the shell alive, e.g. your name",
+        1,
+    ),
     ("Name", "", 1),
     ("Description", "", 1),
     ("Tags", "e.g. prod, web", 1),
@@ -83,7 +87,12 @@ impl Field {
     fn line_col(&self) -> (usize, usize) {
         let before: String = self.value.chars().take(self.cursor).collect();
         let line = before.matches('\n').count();
-        let col = before.rsplit('\n').next().unwrap_or_default().chars().count();
+        let col = before
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .count();
         (line, col)
     }
 
@@ -163,11 +172,21 @@ impl Form {
         fields[NAME] = Field::new(opt(&data.name));
         fields[DESCRIPTION] = Field::new(opt(&data.description));
         fields[TAGS] = Field::new(data.tags.join(", "));
-        let options: Vec<String> =
-            data.extra_options.iter().map(|o| format!("{}={}", o.key, o.value)).collect();
+        let options: Vec<String> = data
+            .extra_options
+            .iter()
+            .map(|o| format!("{}={}", o.key, o.value))
+            .collect();
         fields[OPTIONS] = Field::new(options.join("\n"));
         fields[NOTES] = Field::new(opt(&data.notes));
-        Self { kind, fields, focus: ALIAS, error: None, pinned: data.pinned, areas: Vec::new() }
+        Self {
+            kind,
+            fields,
+            focus: ALIAS,
+            error: None,
+            pinned: data.pinned,
+            areas: Vec::new(),
+        }
     }
 
     pub fn focus(mut self, field: usize) -> Self {
@@ -223,7 +242,12 @@ impl Form {
             .map(String::from)
             .collect();
         let mut extra_options = Vec::new();
-        for line in self.fields[OPTIONS].value.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        for line in self.fields[OPTIONS]
+            .value
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+        {
             let (key, value) = parse_option(line)
                 .ok_or_else(|| (OPTIONS, format!("expected Key=Value, got '{line}'")))?;
             extra_options.push(SshOption { key, value });
@@ -268,7 +292,9 @@ impl Form {
             KeyCode::Esc => return FormEvent::Cancel,
             KeyCode::Char('c') if ctrl => return FormEvent::Cancel,
             KeyCode::Char('s') if ctrl => return FormEvent::Submit,
-            KeyCode::Char('n') if ctrl && self.kind == FormKind::Wizard => return FormEvent::Ignore,
+            KeyCode::Char('n') if ctrl && self.kind == FormKind::Wizard => {
+                return FormEvent::Ignore;
+            }
             KeyCode::Char('e') if ctrl && multiline => return FormEvent::Editor,
             KeyCode::Enter if multiline => field.insert('\n'),
             KeyCode::Enter => return FormEvent::Submit,
@@ -366,14 +392,17 @@ impl Form {
         let [area] = Layout::horizontal([Constraint::Length(width)])
             .flex(Flex::Center)
             .areas(frame.area());
-        let [area] = Layout::vertical([Constraint::Length(height)]).flex(Flex::Center).areas(area);
+        let [area] = Layout::vertical([Constraint::Length(height)])
+            .flex(Flex::Center)
+            .areas(area);
         frame.render_widget(Clear, area);
         let title = self.title();
         let block = block(&title, true);
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let mut constraints: Vec<Constraint> = heights.iter().map(|&h| Constraint::Length(h)).collect();
+        let mut constraints: Vec<Constraint> =
+            heights.iter().map(|&h| Constraint::Length(h)).collect();
         constraints.extend([Constraint::Length(1), Constraint::Length(1)]);
         let rows = Layout::vertical(constraints).split(inner);
         self.areas.clear();
@@ -383,12 +412,23 @@ impl Form {
             let [label_area, input] =
                 Layout::horizontal([Constraint::Length(LABEL), Constraint::Fill(1)]).areas(rows[i]);
             self.areas.push(rows[i]);
-            let label_style = if focused { Style::new().fg(ACCENT).bold() } else { Style::new().dim() };
+            let label_style = if focused {
+                Style::new().fg(ACCENT).bold()
+            } else {
+                Style::new().dim()
+            };
             let marker = if focused { "› " } else { "  " };
-            frame.render_widget(Span::styled(format!("{marker}{label}"), label_style), label_area);
+            frame.render_widget(
+                Span::styled(format!("{marker}{label}"), label_style),
+                label_area,
+            );
 
             let field = &self.fields[i];
-            let bg = if focused { Style::new().bg(SELECTION) } else { Style::new() };
+            let bg = if focused {
+                Style::new().bg(SELECTION)
+            } else {
+                Style::new()
+            };
             if field.value.is_empty() {
                 frame.render_widget(Paragraph::new(hint.dim()).style(bg), input);
             } else {
@@ -398,7 +438,9 @@ impl Form {
                     col.saturating_sub(usize::from(input.width.saturating_sub(1))) as u16,
                 );
                 let scroll_x = if focused { scroll_x } else { 0 };
-                let p = Paragraph::new(field.value.as_str()).style(bg).scroll((scroll_y, scroll_x));
+                let p = Paragraph::new(field.value.as_str())
+                    .style(bg)
+                    .scroll((scroll_y, scroll_x));
                 frame.render_widget(p, input);
             }
             if focused {
@@ -435,7 +477,11 @@ mod tests {
 
     fn type_str(form: &mut Form, s: &str) {
         for c in s.chars() {
-            let code = if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) };
+            let code = if c == '\n' {
+                KeyCode::Enter
+            } else {
+                KeyCode::Char(c)
+            };
             form.on_key(key(code));
         }
     }
@@ -448,7 +494,10 @@ mod tests {
             user: Some("root".into()),
             port: Some(2222),
             tags: vec!["a".into(), "b".into()],
-            extra_options: vec![SshOption { key: "ForwardAgent".into(), value: "yes".into() }],
+            extra_options: vec![SshOption {
+                key: "ForwardAgent".into(),
+                value: "yes".into(),
+            }],
             notes: Some("line 1\nline 2 → café".into()),
             ..Default::default()
         };
@@ -458,7 +507,13 @@ mod tests {
 
     #[test]
     fn validation_focuses_field() {
-        let mut form = Form::new(FormKind::Add, &HostData { alias: "a".into(), ..Default::default() });
+        let mut form = Form::new(
+            FormKind::Add,
+            &HostData {
+                alias: "a".into(),
+                ..Default::default()
+            },
+        );
         assert!(form.submit().is_none());
         assert_eq!(form.focus, HOSTNAME);
 
@@ -473,7 +528,14 @@ mod tests {
 
     #[test]
     fn tags_are_normalized() {
-        let mut form = Form::new(FormKind::Add, &HostData { alias: "a".into(), hostname: "h".into(), ..Default::default() });
+        let mut form = Form::new(
+            FormKind::Add,
+            &HostData {
+                alias: "a".into(),
+                hostname: "h".into(),
+                ..Default::default()
+            },
+        );
         form.focus = TAGS;
         type_str(&mut form, "#prod, web  db,");
         assert_eq!(form.submit().unwrap().tags, ["prod", "web", "db"]);
@@ -522,7 +584,13 @@ mod tests {
 
     #[test]
     fn multiline_arrows_move_lines_then_fields() {
-        let mut form = Form::new(FormKind::Add, &HostData { notes: Some("abc\nd".into()), ..Default::default() });
+        let mut form = Form::new(
+            FormKind::Add,
+            &HostData {
+                notes: Some("abc\nd".into()),
+                ..Default::default()
+            },
+        );
         form.focus = NOTES;
         assert_eq!(form.focused().line_col(), (1, 1));
         form.on_key(key(KeyCode::Up));

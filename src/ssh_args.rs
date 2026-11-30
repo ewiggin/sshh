@@ -164,7 +164,8 @@ impl SshInvocation {
     /// forwarding only or disabled tty).
     pub fn interactive_shell(&self) -> bool {
         let is = |key: &str, values: &[&str]| {
-            self.option(key).is_some_and(|v| values.iter().any(|x| v.eq_ignore_ascii_case(x)))
+            self.option(key)
+                .is_some_and(|v| values.iter().any(|x| v.eq_ignore_ascii_case(x)))
         };
         !self.info_only
             && !self.command
@@ -296,10 +297,16 @@ mod tests {
     #[test]
     fn destination_forms() {
         let d = Destination::parse("root@example.com").unwrap();
-        assert_eq!((d.user.as_deref(), d.host.as_str(), d.port), (Some("root"), "example.com", None));
+        assert_eq!(
+            (d.user.as_deref(), d.host.as_str(), d.port),
+            (Some("root"), "example.com", None)
+        );
 
         let d = Destination::parse("ssh://bob@[::1]:2222").unwrap();
-        assert_eq!((d.user.as_deref(), d.host.as_str(), d.port), (Some("bob"), "::1", Some(2222)));
+        assert_eq!(
+            (d.user.as_deref(), d.host.as_str(), d.port),
+            (Some("bob"), "::1", Some(2222))
+        );
 
         let d = Destination::parse("ssh://host:22/").unwrap();
         assert_eq!((d.user, d.host.as_str(), d.port), (None, "host", Some(22)));
@@ -363,14 +370,20 @@ mod tests {
     fn errors() {
         assert_eq!(parse(&args("-Z host")), Err(ParseError::UnknownFlag('Z')));
         assert_eq!(parse(&args("host -p")), Err(ParseError::MissingValue('p')));
-        assert!(matches!(parse(&args("-p x host")), Err(ParseError::InvalidPort(_))));
+        assert!(matches!(
+            parse(&args("-p x host")),
+            Err(ParseError::InvalidPort(_))
+        ));
     }
 
     #[test]
     fn option_forms() {
         assert_eq!(parse_option("Port=22"), Some(("Port".into(), "22".into())));
         assert_eq!(parse_option("Port 22"), Some(("Port".into(), "22".into())));
-        assert_eq!(parse_option("Port = 22"), Some(("Port".into(), "22".into())));
+        assert_eq!(
+            parse_option("Port = 22"),
+            Some(("Port".into(), "22".into()))
+        );
         assert_eq!(
             parse_option("IdentityFile=\"~/my key\""),
             Some(("IdentityFile".into(), "~/my key".into()))

@@ -23,7 +23,11 @@ impl App {
     }
 
     pub(super) fn select_layout(&mut self, index: usize) {
-        let selected = self.layouts.len().checked_sub(1).map(|last| index.min(last));
+        let selected = self
+            .layouts
+            .len()
+            .checked_sub(1)
+            .map(|last| index.min(last));
         if selected != self.layout_table.selected() {
             self.detail_scroll = 0;
         }
@@ -35,7 +39,10 @@ impl App {
         if self.columns.is_empty() {
             self.error("No panes to save: open some connections first");
         } else {
-            self.mode = Mode::LayoutName { name: String::new(), rename: None };
+            self.mode = Mode::LayoutName {
+                name: String::new(),
+                rename: None,
+            };
         }
     }
 
@@ -43,7 +50,10 @@ impl App {
     pub(super) fn rename_layout(&mut self) {
         if let Some(layout) = self.selected_layout() {
             let name = layout.name.clone();
-            self.mode = Mode::LayoutName { name: name.clone(), rename: Some(name) };
+            self.mode = Mode::LayoutName {
+                name: name.clone(),
+                rename: Some(name),
+            };
         }
     }
 
@@ -51,7 +61,9 @@ impl App {
     /// sessions that aren't alive. The sessions of the panes it replaces keep
     /// running.
     pub(super) fn open_layout(&mut self) {
-        let Some(layout) = self.selected_layout().cloned() else { return };
+        let Some(layout) = self.selected_layout().cloned() else {
+            return;
+        };
         self.place_layout(&layout, true);
     }
 
@@ -74,10 +86,16 @@ impl App {
             .columns
             .iter()
             .map(|panes| {
-                let keys = panes.iter().map(|&(host, sftp)| {
-                    SessionKey { host, kind: if sftp { SessionKind::Sftp } else { SessionKind::Ssh } }
+                let keys = panes.iter().map(|&(host, sftp)| SessionKey {
+                    host,
+                    kind: if sftp {
+                        SessionKind::Sftp
+                    } else {
+                        SessionKind::Ssh
+                    },
                 });
-                keys.filter(|k| self.host(k.host).is_some()).collect::<Vec<_>>()
+                keys.filter(|k| self.host(k.host).is_some())
+                    .collect::<Vec<_>>()
             })
             .filter(|panes| !panes.is_empty())
             .collect();
@@ -89,7 +107,10 @@ impl App {
         let max_panes = self.max_panes_per_column();
         let fits = match self.stacked_capacity() {
             Some(capacity) => total <= capacity,
-            None => columns.len() <= self.max_columns() && columns.iter().all(|panes| panes.len() <= max_panes),
+            None => {
+                columns.len() <= self.max_columns()
+                    && columns.iter().all(|panes| panes.len() <= max_panes)
+            }
         };
         if !fits {
             columns = self.grid(columns.into_iter().flatten().collect());
@@ -104,7 +125,11 @@ impl App {
             self.active_column = 0;
             self.active_row = 0;
         }
-        let open = if connect { "open" } else { "restored · Enter connects a pane" };
+        let open = if connect {
+            "open"
+        } else {
+            "restored · Enter connects a pane"
+        };
         let only = if layout.name.is_empty() { "" } else { "its " };
         if shown < total {
             self.error(format!("{what}: only {shown} of {only}{total} panes fit"));
@@ -119,14 +144,21 @@ impl App {
     pub fn pane_layout(&self) -> Vec<Vec<(i64, bool)>> {
         self.columns
             .iter()
-            .map(|panes| panes.iter().map(|k| (k.host, k.kind == SessionKind::Sftp)).collect())
+            .map(|panes| {
+                panes
+                    .iter()
+                    .map(|k| (k.host, k.kind == SessionKind::Sftp))
+                    .collect()
+            })
             .collect()
     }
 
     /// Keys in the prompt for the name to save the panes under (or the new
     /// name of a layout).
     pub(super) fn on_layout_name_key(&mut self, key: KeyEvent, ctrl: bool) {
-        let Mode::LayoutName { name, rename } = &mut self.mode else { return };
+        let Mode::LayoutName { name, rename } = &mut self.mode else {
+            return;
+        };
         match key.code {
             KeyCode::Esc => self.mode = Mode::Normal,
             KeyCode::Char('c') if ctrl => self.mode = Mode::Normal,
@@ -141,9 +173,18 @@ impl App {
                 let columns = self
                     .columns
                     .iter()
-                    .map(|panes| panes.iter().map(|k| (k.host, k.kind == SessionKind::Sftp)).collect())
+                    .map(|panes| {
+                        panes
+                            .iter()
+                            .map(|k| (k.host, k.kind == SessionKind::Sftp))
+                            .collect()
+                    })
                     .collect();
-                self.request = Some(Request::SaveLayout(Layout { name: name.trim().to_string(), columns, default: false }));
+                self.request = Some(Request::SaveLayout(Layout {
+                    name: name.trim().to_string(),
+                    columns,
+                    default: false,
+                }));
                 self.mode = Mode::Normal;
             }
             KeyCode::Backspace => {
@@ -192,7 +233,11 @@ mod tests {
         app.on_key(key(KeyCode::Backspace));
         app.on_paste("s\n");
         app.on_key(key(KeyCode::Enter));
-        let saved = Layout { name: "ops".into(), columns: vec![vec![(2, false)], vec![(3, false)]], default: false };
+        let saved = Layout {
+            name: "ops".into(),
+            columns: vec![vec![(2, false)], vec![(3, false)]],
+            default: false,
+        };
         assert_eq!(app.request.take(), Some(Request::SaveLayout(saved)));
         assert!(matches!(app.mode, Mode::Normal));
         app.on_key(ch('a'));
@@ -211,10 +256,21 @@ mod tests {
         assert_eq!(columns(&app), ["web1/db1", "dev"]);
         assert_eq!(app.request, None);
         assert_eq!(app.focus, Focus::List);
-        assert!(app.status.as_ref().is_some_and(|s| s.text.contains("Enter connects")));
-        let last = Layout { name: String::new(), ..layout() };
+        assert!(
+            app.status
+                .as_ref()
+                .is_some_and(|s| s.text.contains("Enter connects"))
+        );
+        let last = Layout {
+            name: String::new(),
+            ..layout()
+        };
         app.restore_layout(&last);
-        assert!(app.status.as_ref().is_some_and(|s| s.text.starts_with("The panes of the last session restored")));
+        assert!(
+            app.status
+                .as_ref()
+                .is_some_and(|s| s.text.starts_with("The panes of the last session restored"))
+        );
     }
 
     #[test]
@@ -223,14 +279,29 @@ mod tests {
         app.set_layouts(vec![layout()], None);
         app.on_key(ch('['));
         app.on_key(ch('*'));
-        assert_eq!(app.request.take(), Some(Request::DefaultLayout(Some("ops".into()))));
-        app.set_layouts(vec![Layout { default: true, ..layout() }], None);
+        assert_eq!(
+            app.request.take(),
+            Some(Request::DefaultLayout(Some("ops".into())))
+        );
+        app.set_layouts(
+            vec![Layout {
+                default: true,
+                ..layout()
+            }],
+            None,
+        );
         app.on_key(ch('*'));
         assert_eq!(app.request.take(), Some(Request::DefaultLayout(None)));
         // On a connection it pins it; on a tag it does nothing.
         app.on_key(key(KeyCode::Esc));
         app.on_key(ch('*'));
-        assert_eq!(app.request.take(), Some(Request::Pin { id: 1, pinned: true }));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::Pin {
+                id: 1,
+                pinned: true
+            })
+        );
         app.on_key(ch(']'));
         assert_eq!(app.tab, ListTab::Tags);
         app.on_key(ch('*'));
@@ -245,11 +316,23 @@ mod tests {
         app.on_key(ch(' '));
         assert_eq!(columns(&app), ["web1/db1", "dev"]);
         assert_eq!(app.columns[0][1], SessionKey::sftp(2));
-        assert_eq!((app.focus, app.active_column, app.active_row), (Focus::Terminal, 0, 0));
+        assert_eq!(
+            (app.focus, app.active_column, app.active_row),
+            (Focus::Terminal, 0, 0)
+        );
         // db1's live session is ssh, not the sftp one of the layout.
-        let Some(Request::OpenSessions(missing)) = app.request.take() else { panic!("no sessions requested") };
+        let Some(Request::OpenSessions(missing)) = app.request.take() else {
+            panic!("no sessions requested")
+        };
         let missing: Vec<(i64, SessionKind)> = missing.iter().map(|(h, k)| (h.id, *k)).collect();
-        assert_eq!(missing, [(1, SessionKind::Ssh), (2, SessionKind::Sftp), (3, SessionKind::Ssh)]);
+        assert_eq!(
+            missing,
+            [
+                (1, SessionKind::Ssh),
+                (2, SessionKind::Sftp),
+                (3, SessionKind::Ssh)
+            ]
+        );
 
         // Too small for the saved shape: rearranged, or cut.
         let mut app = app_with_sessions();
@@ -272,7 +355,9 @@ mod tests {
         app.set_layouts(vec![layout()], None);
         app.on_key(ch('['));
         app.on_key(ch('r'));
-        assert!(matches!(&app.mode, Mode::LayoutName { name, rename: Some(r) } if name == "ops" && r == "ops"));
+        assert!(
+            matches!(&app.mode, Mode::LayoutName { name, rename: Some(r) } if name == "ops" && r == "ops")
+        );
         // The same name changes nothing.
         app.on_key(key(KeyCode::Enter));
         assert!(matches!(app.mode, Mode::Normal) && app.request.is_none());
@@ -284,14 +369,24 @@ mod tests {
         assert!(matches!(app.mode, Mode::LayoutName { .. }));
         app.on_paste("prod ");
         app.on_key(key(KeyCode::Enter));
-        assert_eq!(app.request.take(), Some(Request::RenameLayout { from: "ops".into(), to: "prod".into() }));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::RenameLayout {
+                from: "ops".into(),
+                to: "prod".into()
+            })
+        );
         assert!(matches!(app.mode, Mode::Normal));
     }
 
     #[test]
     fn dd_deletes_a_layout_after_confirming() {
         let mut app = app();
-        let empty = Layout { name: "old".into(), columns: Vec::new(), default: false };
+        let empty = Layout {
+            name: "old".into(),
+            columns: Vec::new(),
+            default: false,
+        };
         app.set_layouts(vec![empty, layout()], Some("ops"));
         app.on_key(ch('['));
         assert_eq!(app.selected_layout().unwrap().name, "ops");
@@ -303,7 +398,10 @@ mod tests {
         app.on_key(ch('d'));
         app.on_key(ch('d'));
         app.on_key(ch('y'));
-        assert_eq!(app.request.take(), Some(Request::DeleteLayout("ops".into())));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::DeleteLayout("ops".into()))
+        );
         // A layout whose connections were all deleted opens nothing.
         app.on_key(ch('k'));
         app.on_key(ch(' '));

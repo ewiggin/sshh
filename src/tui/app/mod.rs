@@ -64,15 +64,29 @@ pub enum Mode {
     Search,
     Help(HelpState),
     Form(Box<Form>),
-    ConfirmDelete { alias: String },
+    ConfirmDelete {
+        alias: String,
+    },
     /// Typing the name to save the panes under, or the new name of the
     /// layout `rename`.
-    LayoutName { name: String, rename: Option<String> },
-    ConfirmDeleteLayout { name: String },
-    ConfirmClose { id: i64, alias: String },
-    ConfirmQuit { sessions: usize },
+    LayoutName {
+        name: String,
+        rename: Option<String>,
+    },
+    ConfirmDeleteLayout {
+        name: String,
+    },
+    ConfirmClose {
+        id: i64,
+        alias: String,
+    },
+    ConfirmQuit {
+        sessions: usize,
+    },
     /// Close every session (`sessions` of them are alive).
-    ConfirmCloseAll { sessions: usize },
+    ConfirmCloseAll {
+        sessions: usize,
+    },
     Themes(ThemePicker),
 }
 
@@ -214,13 +228,19 @@ impl App {
 
     /// Session state of a connection: alive if any of its sessions is.
     pub fn host_session(&self, host: i64) -> Option<SessionState> {
-        let mut states = self.sessions.iter().filter(|(k, _)| k.host == host).map(|(_, s)| *s);
+        let mut states = self
+            .sessions
+            .iter()
+            .filter(|(k, _)| k.host == host)
+            .map(|(_, s)| *s);
         let first = states.next()?;
-        Some(if first == SessionState::Alive || states.any(|s| s == SessionState::Alive) {
-            SessionState::Alive
-        } else {
-            SessionState::Ended
-        })
+        Some(
+            if first == SessionState::Alive || states.any(|s| s == SessionState::Alive) {
+                SessionState::Alive
+            } else {
+                SessionState::Ended
+            },
+        )
     }
 
     pub fn host(&self, id: i64) -> Option<&Host> {
@@ -229,11 +249,17 @@ impl App {
 
     /// Session shown in the active pane.
     pub fn active_key(&self) -> Option<SessionKey> {
-        self.columns.get(self.active_column)?.get(self.active_row).copied()
+        self.columns
+            .get(self.active_column)?
+            .get(self.active_row)
+            .copied()
     }
 
     fn alive_sessions(&self) -> usize {
-        self.sessions.values().filter(|s| **s == SessionState::Alive).count()
+        self.sessions
+            .values()
+            .filter(|s| **s == SessionState::Alive)
+            .count()
     }
 
     /// Replaces the list (after save/delete/reload), trying to keep connection
@@ -243,12 +269,19 @@ impl App {
         self.hosts = hosts;
         self.refilter();
         let by_id = select_id.and_then(|id| {
-            self.entries.iter().position(|e| self.hosts[e.index].id == id)
+            self.entries
+                .iter()
+                .position(|e| self.hosts[e.index].id == id)
         });
         self.select(by_id.unwrap_or(previous));
         // Drop columns of connections that no longer exist.
-        let gone: Vec<i64> =
-            self.columns.iter().flatten().map(|k| k.host).filter(|id| self.host(*id).is_none()).collect();
+        let gone: Vec<i64> = self
+            .columns
+            .iter()
+            .flatten()
+            .map(|k| k.host)
+            .filter(|id| self.host(*id).is_none())
+            .collect();
         for id in gone {
             self.remove_columns_of_host(id);
         }
@@ -260,7 +293,10 @@ impl App {
             Ok((id, hosts)) => {
                 self.mode = Mode::Normal;
                 self.set_hosts(hosts, Some(id));
-                let alias = self.selected_host().map(|h| h.data.alias.clone()).unwrap_or_default();
+                let alias = self
+                    .selected_host()
+                    .map(|h| h.data.alias.clone())
+                    .unwrap_or_default();
                 self.info(format!("Connection '{alias}' saved"));
             }
             Err(msg) => {
@@ -272,31 +308,35 @@ impl App {
     }
 
     pub fn info(&mut self, text: impl Into<String>) {
-        self.status = Some(Status { text: text.into(), error: false });
+        self.status = Some(Status {
+            text: text.into(),
+            error: false,
+        });
     }
 
     pub fn error(&mut self, text: impl Into<String>) {
-        self.status = Some(Status { text: text.into(), error: true });
+        self.status = Some(Status {
+            text: text.into(),
+            error: true,
+        });
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::test_support::*;
+    use super::*;
 
     #[test]
     fn a_connection_is_alive_if_any_of_its_sessions_is() {
         let mut app = app();
         app.sessions.insert(SessionKey::ssh(1), SessionState::Ended);
         assert_eq!(app.host_session(1), Some(SessionState::Ended));
-        app.sessions.insert(SessionKey::sftp(1), SessionState::Alive);
+        app.sessions
+            .insert(SessionKey::sftp(1), SessionState::Alive);
         assert_eq!(app.host_session(1), Some(SessionState::Alive));
         assert_eq!(app.host_session(2), None);
     }
-
-
-
 
     #[test]
     fn set_hosts_keeps_selection_by_id() {

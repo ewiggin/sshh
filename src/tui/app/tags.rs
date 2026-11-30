@@ -18,7 +18,10 @@ impl App {
         for tag in self.hosts.iter().flat_map(|h| &h.data.tags) {
             match counts.iter_mut().find(|t| t.name == *tag) {
                 Some(entry) => entry.count += 1,
-                None => counts.push(TagEntry { name: tag.clone(), count: 1 }),
+                None => counts.push(TagEntry {
+                    name: tag.clone(),
+                    count: 1,
+                }),
             }
         }
         counts.sort_by_key(|t| t.name.to_lowercase());
@@ -43,7 +46,9 @@ impl App {
 
     /// Space on a tag: back to the connections, filtered by that tag.
     pub(super) fn apply_tag(&mut self) {
-        let Some(tag) = self.selected_tag() else { return };
+        let Some(tag) = self.selected_tag() else {
+            return;
+        };
         self.query = format!("#{}", tag.name);
         self.tab = ListTab::Connections;
         self.mode = Mode::Normal;
@@ -55,9 +60,15 @@ impl App {
     /// highlighted tag, in a grid, opening the sessions that aren't alive. The
     /// sessions of the panes it replaces keep running.
     pub(super) fn open_tag(&mut self) {
-        let Some(tag) = self.selected_tag().map(|t| t.name.clone()) else { return };
-        let keys: Vec<SessionKey> =
-            self.hosts.iter().filter(|h| h.data.tags.contains(&tag)).map(|h| SessionKey::ssh(h.id)).collect();
+        let Some(tag) = self.selected_tag().map(|t| t.name.clone()) else {
+            return;
+        };
+        let keys: Vec<SessionKey> = self
+            .hosts
+            .iter()
+            .filter(|h| h.data.tags.contains(&tag))
+            .map(|h| SessionKey::ssh(h.id))
+            .collect();
         let total = keys.len();
         let columns = self.grid(keys);
         let shown: usize = columns.iter().map(Vec::len).sum();
@@ -66,9 +77,13 @@ impl App {
         }
         self.show_panes(columns);
         if shown < total {
-            self.error(format!("'#{tag}' has {total} connections: only {shown} fit in the panes"));
+            self.error(format!(
+                "'#{tag}' has {total} connections: only {shown} fit in the panes"
+            ));
         } else {
-            self.info(format!("'#{tag}': {total} connection(s) open (Alt-a types in all of them)"));
+            self.info(format!(
+                "'#{tag}': {total} connection(s) open (Alt-a types in all of them)"
+            ));
         }
     }
 }
@@ -85,7 +100,11 @@ mod tests {
     #[test]
     fn tags_tab_lists_tags_with_counts() {
         let app = app();
-        let tags: Vec<(&str, usize)> = app.tags.iter().map(|t| (t.name.as_str(), t.count)).collect();
+        let tags: Vec<(&str, usize)> = app
+            .tags
+            .iter()
+            .map(|t| (t.name.as_str(), t.count))
+            .collect();
         assert_eq!(tags, [("db", 1), ("dev", 1), ("prod", 2), ("web", 1)]);
     }
 
@@ -98,7 +117,10 @@ mod tests {
         app.on_key(ch('j'));
         assert_eq!(app.selected_tag().unwrap().name, "prod");
         app.on_key(ch(' '));
-        assert_eq!((app.tab, app.query.as_str()), (ListTab::Connections, "#prod"));
+        assert_eq!(
+            (app.tab, app.query.as_str()),
+            (ListTab::Connections, "#prod")
+        );
         assert_eq!(aliases(&app), ["web1", "db1"]);
         assert_eq!(app.request, None);
         // Esc clears the filter as usual.
@@ -117,8 +139,13 @@ mod tests {
         app.on_key(alt('v'));
         // The panes are replaced; db1's session is alive, so only web1 opens.
         assert_eq!(columns(&app), ["web1", "db1"]);
-        assert_eq!((app.focus, app.active_column, app.active_row), (Focus::Terminal, 0, 0));
-        assert!(matches!(&app.request, Some(Request::OpenSessions(h)) if h.len() == 1 && h[0].0.id == 1));
+        assert_eq!(
+            (app.focus, app.active_column, app.active_row),
+            (Focus::Terminal, 0, 0)
+        );
+        assert!(
+            matches!(&app.request, Some(Request::OpenSessions(h)) if h.len() == 1 && h[0].0.id == 1)
+        );
         assert!(app.status.as_ref().is_some_and(|s| !s.error));
     }
 

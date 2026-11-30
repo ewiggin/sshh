@@ -67,7 +67,6 @@ impl Db {
         migrate(&mut conn)?;
         Ok(Self { conn })
     }
-
 }
 
 pub fn now() -> i64 {
@@ -87,7 +86,10 @@ fn sample(alias: &str) -> crate::model::HostData {
         hostname: "10.0.0.1".into(),
         user: Some("root".into()),
         tmux_session: Some("ops".into()),
-        extra_options: vec![SshOption { key: "ForwardAgent".into(), value: "yes".into() }],
+        extra_options: vec![SshOption {
+            key: "ForwardAgent".into(),
+            value: "yes".into(),
+        }],
         tags: vec!["prod".into(), "db".into()],
         ..Default::default()
     }

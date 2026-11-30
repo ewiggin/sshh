@@ -101,7 +101,10 @@ mod tests {
         assert_eq!(answers(b"\x1b[3;7H\x1b[6n"), "\x1b[3;7R");
         assert_eq!(answers(b"abc\x1b[?6n"), "\x1b[?1;4R");
         assert_eq!(answers(b"\x1b[18t"), "\x1b[8;24;80t");
-        assert_eq!(answers(b"\x1b[>q"), format!("\x1bP>|sshh {}\x1b\\", env!("CARGO_PKG_VERSION")));
+        assert_eq!(
+            answers(b"\x1b[>q"),
+            format!("\x1bP>|sshh {}\x1b\\", env!("CARGO_PKG_VERSION"))
+        );
         assert_eq!(answers(b"\x1b[?2004h\x1b[?2004$p"), "\x1b[?2004;1$y");
         assert_eq!(answers(b"\x1b[?2026$p"), "\x1b[?2026;0$y");
         // Ordinary output and unknown sequences get no answer.
@@ -114,7 +117,10 @@ mod tests {
         let dirty = Arc::new(AtomicBool::new(false));
         let session = Session::spawn(
             Path::new("bash"),
-            &["-c".into(), r"printf '\033[6n'; IFS= read -rs -d R pos; echo got:${pos#*[}".into()],
+            &[
+                "-c".into(),
+                r"printf '\033[6n'; IFS= read -rs -d R pos; echo got:${pos#*[}".into(),
+            ],
             10,
             40,
             dirty,
@@ -122,7 +128,11 @@ mod tests {
         .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !session.parser().screen().contents().contains("got:1;1") {
-            assert!(std::time::Instant::now() < deadline, "{}", session.parser().screen().contents());
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{}",
+                session.parser().screen().contents()
+            );
             thread::sleep(std::time::Duration::from_millis(20));
         }
     }

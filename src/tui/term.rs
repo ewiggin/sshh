@@ -8,10 +8,10 @@ use std::{env, fs};
 
 use anyhow::{Context, Result, bail};
 use ratatui::DefaultTerminal;
+use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{
     DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
 };
-use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -38,7 +38,13 @@ pub fn restore() {
 
 /// Hands the terminal over to another program (editor, ssh, sftp…).
 fn suspend() -> Result<()> {
-    execute!(stdout(), DisableMouseCapture, DisableBracketedPaste, LeaveAlternateScreen, Show)?;
+    execute!(
+        stdout(),
+        DisableMouseCapture,
+        DisableBracketedPaste,
+        LeaveAlternateScreen,
+        Show
+    )?;
     disable_raw_mode()?;
     Ok(())
 }
@@ -46,7 +52,12 @@ fn suspend() -> Result<()> {
 /// Takes the terminal back after `suspend`.
 fn resume(terminal: &mut DefaultTerminal) -> Result<()> {
     enable_raw_mode()?;
-    execute!(stdout(), EnterAlternateScreen, EnableMouseCapture, EnableBracketedPaste)?;
+    execute!(
+        stdout(),
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        EnableBracketedPaste
+    )?;
     terminal.clear()?;
     Ok(())
 }
@@ -81,7 +92,16 @@ pub fn edit_external(terminal: &mut DefaultTerminal, text: &str) -> Result<Strin
 
     // The editor may carry arguments (`code --wait`), so it goes through the shell.
     let script = format!("{editor} \"$1\"");
-    let status = run_external(terminal, "sh", &[OsStr::new("-c"), OsStr::new(&script), OsStr::new("sh"), path.as_os_str()]);
+    let status = run_external(
+        terminal,
+        "sh",
+        &[
+            OsStr::new("-c"),
+            OsStr::new(&script),
+            OsStr::new("sh"),
+            path.as_os_str(),
+        ],
+    );
 
     let result = match status {
         Ok(s) if s.success() => fs::read_to_string(&path).context("reading the edited file"),
@@ -112,7 +132,11 @@ pub fn copy(text: &str) -> Result<()> {
             .stderr(Stdio::null())
             .spawn()
     {
-        child.stdin.take().context("stdin")?.write_all(text.as_bytes())?;
+        child
+            .stdin
+            .take()
+            .context("stdin")?
+            .write_all(text.as_bytes())?;
         if child.wait()?.success() {
             return Ok(());
         }
@@ -128,7 +152,11 @@ fn base64(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
         for i in 0..4 {
             if i <= chunk.len() {

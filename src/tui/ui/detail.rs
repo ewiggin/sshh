@@ -33,7 +33,12 @@ fn draw_layout_preview(frame: &mut Frame, app: &mut App, area: Rect) {
                 " ".into(),
                 host.data.alias.clone().bold(),
                 "  ".into(),
-                if *sftp { "sftp".to_string() } else { host.data.target() }.dim(),
+                if *sftp {
+                    "sftp".to_string()
+                } else {
+                    host.data.target()
+                }
+                .dim(),
             ]));
         }
     }
@@ -48,11 +53,21 @@ fn draw_layout_preview(frame: &mut Frame, app: &mut App, area: Rect) {
 }
 
 pub(super) fn tags_text(d: &HostData) -> String {
-    d.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")
+    d.tags
+        .iter()
+        .map(|t| format!("#{t}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn tags_line(host: &Host) -> Line<'static> {
-    Line::from(host.data.tags.iter().map(|t| format!("#{t} ").fg(TAG)).collect::<Vec<_>>())
+    Line::from(
+        host.data
+            .tags
+            .iter()
+            .map(|t| format!("#{t} ").fg(TAG))
+            .collect::<Vec<_>>(),
+    )
 }
 
 pub(super) fn draw_detail(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -73,7 +88,9 @@ pub(super) fn draw_detail(frame: &mut Frame, app: &mut App, area: Rect) {
         Line::from(vec![format!("{label:<9}").fg(ACCENT), value.into()])
     };
 
-    let mut lines = vec![Line::from(d.name.clone().unwrap_or_else(|| d.alias.clone()).bold())];
+    let mut lines = vec![Line::from(
+        d.name.clone().unwrap_or_else(|| d.alias.clone()).bold(),
+    )];
     if let Some(desc) = &d.description {
         lines.push(Line::from(desc.clone().italic()));
     }
@@ -107,7 +124,9 @@ pub(super) fn draw_detail(frame: &mut Frame, app: &mut App, area: Rect) {
         lines.extend(Text::from(notes.as_str()).lines);
     }
 
-    let p = Paragraph::new(lines).block(block).wrap(Wrap { trim: false });
+    let p = Paragraph::new(lines)
+        .block(block)
+        .wrap(Wrap { trim: false });
     // Clamp the scroll so the pane never ends up empty.
     let max_scroll = (p.line_count(area.width) as u16).saturating_sub(area.height);
     let scroll = app.detail_scroll.min(max_scroll);
@@ -121,7 +140,11 @@ fn draw_tag_preview(frame: &mut Frame, app: &mut App, area: Rect) {
         frame.render_widget(block("Details", false), area);
         return;
     };
-    let noun = if tag.count == 1 { "connection" } else { "connections" };
+    let noun = if tag.count == 1 {
+        "connection"
+    } else {
+        "connections"
+    };
     let title = format!("#{} · {} {noun}", tag.name, tag.count);
     let lines: Vec<Line> = app
         .hosts

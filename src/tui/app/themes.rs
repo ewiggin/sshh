@@ -18,8 +18,15 @@ impl App {
     /// Opens the theme picker on the theme in use (`themes` is never empty:
     /// it has at least `terminal`).
     pub fn open_themes(&mut self, themes: Vec<(Theme, bool)>) {
-        let selected = themes.iter().position(|(t, _)| t.name == self.theme.name).unwrap_or(0);
-        self.mode = Mode::Themes(ThemePicker { themes, selected, previous: self.theme.clone() });
+        let selected = themes
+            .iter()
+            .position(|(t, _)| t.name == self.theme.name)
+            .unwrap_or(0);
+        self.mode = Mode::Themes(ThemePicker {
+            themes,
+            selected,
+            previous: self.theme.clone(),
+        });
     }
 
     /// Leaves the theme picker without saving.
@@ -31,7 +38,9 @@ impl App {
 
     /// Keys in the picker: move (previewing), Enter saves, Esc/q/Ctrl-c cancel.
     pub(super) fn on_themes_key(&mut self, key: KeyEvent, ctrl: bool) {
-        let Mode::Themes(picker) = &mut self.mode else { return };
+        let Mode::Themes(picker) = &mut self.mode else {
+            return;
+        };
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => {
                 picker.selected = (picker.selected + 1) % picker.themes.len();
@@ -59,10 +68,20 @@ mod tests {
 
     fn themes() -> Vec<(Theme, bool)> {
         let builtin = |name: &str| {
-            let (_, source) = crate::theme::BUILTIN.iter().find(|(n, _)| *n == name).unwrap();
-            (Theme::parse(name, source, crate::theme::Depth::TrueColor).unwrap(), false)
+            let (_, source) = crate::theme::BUILTIN
+                .iter()
+                .find(|(n, _)| *n == name)
+                .unwrap();
+            (
+                Theme::parse(name, source, crate::theme::Depth::TrueColor).unwrap(),
+                false,
+            )
         };
-        vec![(Theme::terminal(), false), builtin("gruvbox-dark"), builtin("monokai")]
+        vec![
+            (Theme::terminal(), false),
+            builtin("gruvbox-dark"),
+            builtin("monokai"),
+        ]
     }
 
     #[test]
@@ -77,7 +96,10 @@ mod tests {
         app.on_key(key(KeyCode::Down));
         app.on_key(key(KeyCode::Enter));
         assert_eq!(app.theme.name, "monokai");
-        assert_eq!(app.request.take(), Some(Request::SaveTheme("monokai".into())));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::SaveTheme("monokai".into()))
+        );
         assert!(matches!(app.mode, Mode::Normal));
         // It opens on the theme in use; k from the top wraps around.
         app.open_themes(themes());

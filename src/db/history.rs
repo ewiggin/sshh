@@ -23,11 +23,19 @@ impl Db {
              ORDER BY hi.connected_at DESC, hi.id DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![host_id, limit as i64], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+            ))
         })?;
         rows.map(|row| {
             let (alias, connected_at, args) = row?;
-            Ok(HistoryEntry { alias, connected_at, args: serde_json::from_str(&args)? })
+            Ok(HistoryEntry {
+                alias,
+                connected_at,
+                args: serde_json::from_str(&args)?,
+            })
         })
         .collect()
     }
@@ -66,7 +74,8 @@ mod tests {
         let b = db.insert_host(&sample("b")).unwrap();
         db.record_connection(a, &["a".into()]).unwrap();
         db.record_connection(b, &["-v".into(), "b".into()]).unwrap();
-        db.record_connection(a, &["a".into(), "uptime".into()]).unwrap();
+        db.record_connection(a, &["a".into(), "uptime".into()])
+            .unwrap();
 
         let all = db.history(None, 10).unwrap();
         assert_eq!(all.len(), 3);

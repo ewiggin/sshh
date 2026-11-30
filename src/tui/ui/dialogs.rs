@@ -15,7 +15,11 @@ pub(super) fn draw_themes(frame: &mut Frame, picker: &ThemePicker) {
     let rows = picker.themes.iter().map(|(theme, user)| {
         Row::new([
             Cell::from(theme.name.clone()),
-            Cell::from(Line::from(if *user { "user" } else { "" }).right_aligned().dim()),
+            Cell::from(
+                Line::from(if *user { "user" } else { "" })
+                    .right_aligned()
+                    .dim(),
+            ),
         ])
     });
     let height = (picker.themes.len() as u16 + 2).min(frame.area().height);
@@ -53,7 +57,11 @@ pub(super) fn draw_confirm(frame: &mut Frame, question: Vec<Span<'_>>, action: &
 pub(super) fn draw_layout_name(frame: &mut Frame, name: &str, rename: bool) {
     let area = centered(frame.area(), 56, 3);
     frame.render_widget(Clear, area);
-    let (title, action) = if rename { ("Rename the layout", "rename") } else { ("Save the panes as layout", "save") };
+    let (title, action) = if rename {
+        ("Rename the layout", "rename")
+    } else {
+        ("Save the panes as layout", "save")
+    };
     let block = block(title, true)
         .title_bottom(Line::from(format!(" Enter {action} · Esc cancel ").dim()).right_aligned());
     frame.render_widget(Paragraph::new(format!(" {name}█")).block(block), area);
@@ -61,7 +69,11 @@ pub(super) fn draw_layout_name(frame: &mut Frame, name: &str, rename: bool) {
 
 /// The help, scrollable, with the matches of its search highlighted.
 pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState) {
-    let area = centered(frame.area(), 74, (HELP.len() as u16 + 2).min(frame.area().height));
+    let area = centered(
+        frame.area(),
+        74,
+        (HELP.len() as u16 + 2).min(frame.area().height),
+    );
     help.height = usize::from(area.height.saturating_sub(2));
     help.clamp_scroll();
     let current = help.current_line();
@@ -83,7 +95,11 @@ pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState) {
             );
             spans.extend(highlighted(desc, desc_hl));
             let line = Line::from(spans);
-            if current == Some(i) { line.style(selection(true)) } else { line }
+            if current == Some(i) {
+                line.style(selection(true))
+            } else {
+                line
+            }
         })
         .collect();
     let mut title = "Help".to_string();
@@ -98,7 +114,11 @@ pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState) {
             None => title.push_str(" · no matches"),
         }
     }
-    let hints = if help.typing { " Enter keep · Esc cancel " } else { " / search · n/N · j/k scroll · Esc " };
+    let hints = if help.typing {
+        " Enter keep · Esc cancel "
+    } else {
+        " / search · n/N · j/k scroll · Esc "
+    };
     let block = block(&title, true).title_bottom(Line::from(hints.dim()).right_aligned());
     frame.render_widget(Clear, area);
     frame.render_widget(Paragraph::new(lines).block(block), area);

@@ -5,7 +5,8 @@ use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 
 /// Migrations in order; `PRAGMA user_version` stores how many have been applied.
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE hosts (
     id            INTEGER PRIMARY KEY,
     alias         TEXT NOT NULL UNIQUE,
@@ -37,7 +38,8 @@ CREATE TABLE history (
     args         TEXT NOT NULL
 );
 CREATE INDEX history_host ON history(host_id, connected_at);
-"#, r#"
+"#,
+    r#"
 CREATE TABLE layouts (
     id   INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE
@@ -50,9 +52,11 @@ CREATE TABLE layout_panes (
     sftp      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (layout_id, col, row)
 );
-"#, r#"
+"#,
+    r#"
 ALTER TABLE hosts ADD COLUMN tmux_session TEXT;
-"#, r#"
+"#,
+    r#"
 CREATE TABLE ignored (
     user       TEXT NOT NULL,
     hostname   TEXT NOT NULL COLLATE NOCASE,
@@ -60,11 +64,14 @@ CREATE TABLE ignored (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (user, hostname, port)
 );
-"#, r#"
+"#,
+    r#"
 ALTER TABLE layouts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
-"#, r#"
+"#,
+    r#"
 ALTER TABLE hosts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
-"#];
+"#,
+];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let applied: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;

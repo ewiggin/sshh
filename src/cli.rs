@@ -216,7 +216,9 @@ fn ignore_cmd(action: IgnoreAction) -> Result<()> {
         IgnoreAction::List => {
             let ignored = db.list_ignored()?;
             if ignored.is_empty() {
-                println!("No ignored destinations. Ctrl-n in the wizard (or `sshh ignore add`) adds one.");
+                println!(
+                    "No ignored destinations. Ctrl-n in the wizard (or `sshh ignore add`) adds one."
+                );
             }
             for (endpoint, at) in ignored {
                 println!("{endpoint:<40} {}", format_date(at));
@@ -259,7 +261,11 @@ fn themes_cmd(action: ThemesAction) -> Result<()> {
                     theme::Source::Terminal => "the terminal's colors (default)".to_string(),
                     theme::Source::Builtin(_) => "built-in".to_string(),
                     theme::Source::User { path, overrides } => {
-                        let replaces = if *overrides { ", replaces the built-in" } else { "" };
+                        let replaces = if *overrides {
+                            ", replaces the built-in"
+                        } else {
+                            ""
+                        };
                         format!("{}{replaces}", path.display())
                     }
                 };
@@ -275,7 +281,9 @@ fn themes_cmd(action: ThemesAction) -> Result<()> {
             if usable {
                 println!("\nIn use: '{current}' (from {from}).");
             } else {
-                println!("\nThe theme '{current}' (from {from}) can't be used; sshh uses the terminal's colors.");
+                println!(
+                    "\nThe theme '{current}' (from {from}) can't be used; sshh uses the terminal's colors."
+                );
             }
             println!(
                 "Choose with `theme = \"<name>\"` in {}, $SSHH_THEME or `T` in the TUI.",
@@ -297,7 +305,11 @@ fn ssh_config_cmd(action: SshConfigAction) -> Result<()> {
         SshConfigAction::Sync => {
             let db = Db::open_default()?;
             include::write(&db)?;
-            println!("{} connections written to {}", db.list_hosts()?.len(), path.display());
+            println!(
+                "{} connections written to {}",
+                db.list_hosts()?.len(),
+                path.display()
+            );
             println!("It will be updated automatically on every change.");
             print_include_state()?;
         }
@@ -305,7 +317,9 @@ fn ssh_config_cmd(action: SshConfigAction) -> Result<()> {
             if path.exists() {
                 fs::remove_file(&path).with_context(|| format!("deleting {}", path.display()))?;
                 println!("Deleted {}. It will no longer be updated.", path.display());
-                println!("The `{INCLUDE_LINE}` line in ~/.ssh/config can stay: ssh ignores the file if it doesn't exist.");
+                println!(
+                    "The `{INCLUDE_LINE}` line in ~/.ssh/config can stay: ssh ignores the file if it doesn't exist."
+                );
             } else {
                 println!("It was not enabled.");
             }
@@ -354,7 +368,9 @@ fn add(args: AddArgs) -> Result<()> {
     } else {
         // Without a destination: the add form, prefilled with what was given.
         if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
-            bail!("missing the destination: sshh add <alias> <destination> (the add form needs a terminal)");
+            bail!(
+                "missing the destination: sshh add <alias> <destination> (the add form needs a terminal)"
+            );
         }
         match tui::add_form(&mut db, &data)? {
             Some(data) => data,
@@ -392,7 +408,9 @@ pub fn list() -> Result<()> {
     let hosts = Db::open_default()?.list_hosts()?;
     if hosts.is_empty() {
         println!("No saved connections.");
-        println!("Add one with `sshh add` or import your ~/.ssh/config with `sshh import-ssh-config`.");
+        println!(
+            "Add one with `sshh add` or import your ~/.ssh/config with `sshh import-ssh-config`."
+        );
         return Ok(());
     }
     let now = db::now();
@@ -403,10 +421,15 @@ pub fn list() -> Result<()> {
             d.target(),
             d.name.clone().unwrap_or_default(),
             d.tags.join(","),
-            h.last_used.map(|t| relative_time(now - t)).unwrap_or_else(|| "never".into()),
+            h.last_used
+                .map(|t| relative_time(now - t))
+                .unwrap_or_else(|| "never".into()),
         ]
     });
-    print_table(&["ALIAS", "TARGET", "NAME", "TAGS", "LAST USED"], rows.collect());
+    print_table(
+        &["ALIAS", "TARGET", "NAME", "TAGS", "LAST USED"],
+        rows.collect(),
+    );
     Ok(())
 }
 
@@ -426,14 +449,22 @@ fn history(alias: Option<&str>, limit: usize) -> Result<()> {
     }
     let rows = entries.iter().map(|e| {
         let args: Vec<String> = e.args.iter().map(|a| shell_quote(a)).collect();
-        vec![format_date(e.connected_at), e.alias.clone(), format!("sshh {}", args.join(" "))]
+        vec![
+            format_date(e.connected_at),
+            e.alias.clone(),
+            format!("sshh {}", args.join(" ")),
+        ]
     });
     print_table(&["DATE", "ALIAS", "COMMAND"], rows.collect());
     Ok(())
 }
 
 fn export(output: Option<PathBuf>) -> Result<()> {
-    let mut hosts: Vec<HostData> = Db::open_default()?.list_hosts()?.into_iter().map(|h| h.data).collect();
+    let mut hosts: Vec<HostData> = Db::open_default()?
+        .list_hosts()?
+        .into_iter()
+        .map(|h| h.data)
+        .collect();
     hosts.sort_by(|a, b| a.alias.cmp(&b.alias));
     let file = ExportFile {
         version: 1,
@@ -453,7 +484,11 @@ fn export(output: Option<PathBuf>) -> Result<()> {
                 .open(&path)
                 .with_context(|| format!("creating {}", path.display()))?
                 .write_all(json.as_bytes())?;
-            eprintln!("{} connections exported to {}", file.hosts.len(), path.display());
+            eprintln!(
+                "{} connections exported to {}",
+                file.hosts.len(),
+                path.display()
+            );
         }
     }
     Ok(())
@@ -543,7 +578,10 @@ fn print_report(r: &ImportReport, dry_run: bool) {
     for (alias, reason) in &r.skipped {
         println!("  ! {alias}: {reason}");
     }
-    if r.skipped.iter().any(|(_, reason)| reason.starts_with("already exists")) {
+    if r.skipped
+        .iter()
+        .any(|(_, reason)| reason.starts_with("already exists"))
+    {
         println!("Use --on-conflict overwrite|rename to import the existing ones.");
     }
     if dry_run {
@@ -580,8 +618,14 @@ pub fn relative_time(secs: i64) -> String {
 
 /// Compact age, lazygit style: `5s`, `3m`, `2h`, `1d`, `2w`, `3M`, `1y`.
 pub fn short_age(secs: i64) -> String {
-    const UNITS: [(i64, &str); 6] =
-        [(365 * 86400, "y"), (30 * 86400, "M"), (7 * 86400, "w"), (86400, "d"), (3600, "h"), (60, "m")];
+    const UNITS: [(i64, &str); 6] = [
+        (365 * 86400, "y"),
+        (30 * 86400, "M"),
+        (7 * 86400, "w"),
+        (86400, "d"),
+        (3600, "h"),
+        (60, "m"),
+    ];
     let secs = secs.max(0);
     UNITS
         .iter()
@@ -633,7 +677,10 @@ mod tests {
         let args = add_args(&["web", "ssh://admin@web.example.com:2200"]);
         let dest = Destination::parse(args.destination.as_deref().unwrap()).unwrap();
         let data = add_data(args, Some(&dest));
-        assert_eq!((data.hostname.as_str(), data.user.as_deref(), data.port), ("web.example.com", Some("admin"), Some(2200)));
+        assert_eq!(
+            (data.hostname.as_str(), data.user.as_deref(), data.port),
+            ("web.example.com", Some("admin"), Some(2200))
+        );
         // -p wins over the port in the destination.
         let args = add_args(&["web", "ssh://web.example.com:2200", "-p", "22"]);
         let dest = Destination::parse(args.destination.as_deref().unwrap()).unwrap();
@@ -642,8 +689,26 @@ mod tests {
 
     #[test]
     fn short_age_uses_the_largest_unit() {
-        let ages = [0, 59, 60, 3599, 3600, 86400, 6 * 86400, 7 * 86400, 30 * 86400, 364 * 86400, 365 * 86400, -5];
+        let ages = [
+            0,
+            59,
+            60,
+            3599,
+            3600,
+            86400,
+            6 * 86400,
+            7 * 86400,
+            30 * 86400,
+            364 * 86400,
+            365 * 86400,
+            -5,
+        ];
         let short: Vec<String> = ages.iter().map(|&s| short_age(s)).collect();
-        assert_eq!(short, ["0s", "59s", "1m", "59m", "1h", "1d", "6d", "1w", "1M", "12M", "1y", "0s"]);
+        assert_eq!(
+            short,
+            [
+                "0s", "59s", "1m", "59m", "1h", "1d", "6d", "1w", "1M", "12M", "1y", "0s"
+            ]
+        );
     }
 }

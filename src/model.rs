@@ -130,8 +130,19 @@ pub struct Host {
 }
 
 /// sshh's own subcommands; they cannot be used as aliases.
-pub const RESERVED_ALIASES: &[&str] =
-    &["ls", "add", "rm", "help", "history", "export", "import", "import-ssh-config", "ssh-config", "themes", "ignore"];
+pub const RESERVED_ALIASES: &[&str] = &[
+    "ls",
+    "add",
+    "rm",
+    "help",
+    "history",
+    "export",
+    "import",
+    "import-ssh-config",
+    "ssh-config",
+    "themes",
+    "ignore",
+];
 
 /// tmux session names: letters, digits, `-` and `_`, so they need no quoting
 /// in the remote command (tmux itself rejects `:` and `.`).
@@ -139,7 +150,10 @@ pub fn validate_tmux_session(name: &str) -> Result<()> {
     if name.is_empty() {
         bail!("tmux session cannot be empty");
     }
-    if let Some(c) = name.chars().find(|c| !c.is_ascii_alphanumeric() && !matches!(c, '-' | '_')) {
+    if let Some(c) = name
+        .chars()
+        .find(|c| !c.is_ascii_alphanumeric() && !matches!(c, '-' | '_'))
+    {
         bail!("tmux session cannot contain '{c}' (use letters, digits, '-' and '_')");
     }
     Ok(())
@@ -149,7 +163,9 @@ pub fn validate_tmux_session(name: &str) -> Result<()> {
 /// needed. Without tmux on the server it falls back to a login shell.
 /// The user ssh uses when none is given.
 pub fn local_user() -> String {
-    std::env::var("USER").or_else(|_| std::env::var("LOGNAME")).unwrap_or_default()
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
+        .unwrap_or_default()
 }
 
 /// Where ssh connects: `user@hostname:port`, always explicit (the form the
@@ -168,8 +184,11 @@ impl Endpoint {
         let (hostname, port) = rest.rsplit_once(':')?;
         let port = port.parse().ok()?;
         let valid = |part: &str| !part.is_empty() && !part.contains(['@', ':', '/']);
-        (valid(user) && valid(hostname))
-            .then(|| Self { user: user.into(), hostname: hostname.into(), port })
+        (valid(user) && valid(hostname)).then(|| Self {
+            user: user.into(),
+            hostname: hostname.into(),
+            port,
+        })
     }
 }
 
@@ -217,7 +236,10 @@ mod tests {
     #[test]
     fn config_values() {
         assert_eq!(config_value("IdentityFile", "~/my key"), "\"~/my key\"");
-        assert_eq!(config_value("LocalForward", "8080 localhost:80"), "8080 localhost:80");
+        assert_eq!(
+            config_value("LocalForward", "8080 localhost:80"),
+            "8080 localhost:80"
+        );
         assert_eq!(config_value("User", "root"), "root");
     }
 
@@ -228,30 +250,59 @@ mod tests {
             hostname: "h".into(),
             port: Some(22),
             extra_options: vec![
-                SshOption { key: "port".into(), value: "1".into() },
-                SshOption { key: "ForwardAgent".into(), value: "yes".into() },
+                SshOption {
+                    key: "port".into(),
+                    value: "1".into(),
+                },
+                SshOption {
+                    key: "ForwardAgent".into(),
+                    value: "yes".into(),
+                },
             ],
             ..Default::default()
         };
-        let keys: Vec<_> = data.ssh_options().into_iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let keys: Vec<_> = data
+            .ssh_options()
+            .into_iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
         assert_eq!(keys, ["HostName=h", "Port=22", "ForwardAgent=yes"]);
     }
 
     #[test]
     fn endpoint_parse() {
         let e = Endpoint::parse("deploy@10.0.0.5:2222").unwrap();
-        assert_eq!((e.user.as_str(), e.hostname.as_str(), e.port), ("deploy", "10.0.0.5", 2222));
+        assert_eq!(
+            (e.user.as_str(), e.hostname.as_str(), e.port),
+            ("deploy", "10.0.0.5", 2222)
+        );
         assert_eq!(e.to_string(), "deploy@10.0.0.5:2222");
-        for s in ["10.0.0.5:22", "deploy@10.0.0.5", "@h:22", "u@:22", "u@h:x", "u@h:99999", "ssh://u@h:22", "u@[::1]:22"] {
+        for s in [
+            "10.0.0.5:22",
+            "deploy@10.0.0.5",
+            "@h:22",
+            "u@:22",
+            "u@h:x",
+            "u@h:99999",
+            "ssh://u@h:22",
+            "u@[::1]:22",
+        ] {
             assert_eq!(Endpoint::parse(s), None, "{s}");
         }
     }
 
     #[test]
     fn pinned_is_omitted_from_json_when_false() {
-        let data = HostData { alias: "a".into(), hostname: "h".into(), ..Default::default() };
+        let data = HostData {
+            alias: "a".into(),
+            hostname: "h".into(),
+            ..Default::default()
+        };
         assert!(!serde_json::to_string(&data).unwrap().contains("pinned"));
-        let pinned = HostData { pinned: true, ..data };
+        let pinned = HostData {
+            pinned: true,
+            ..data
+        };
         let json = serde_json::to_string(&pinned).unwrap();
         assert!(json.contains("\"pinned\":true"));
         assert_eq!(serde_json::from_str::<HostData>(&json).unwrap(), pinned);

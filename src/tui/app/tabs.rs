@@ -28,7 +28,11 @@ impl App {
     }
 
     pub(super) fn move_side_by(&mut self, delta: isize) {
-        let table = if self.tab == ListTab::Layouts { &self.layout_table } else { &self.tag_table };
+        let table = if self.tab == ListTab::Layouts {
+            &self.layout_table
+        } else {
+            &self.tag_table
+        };
         let current = table.selected().unwrap_or(0) as isize;
         self.select_side(current.saturating_add(delta).max(0) as usize);
     }
@@ -43,7 +47,11 @@ impl App {
     pub(super) fn switch_tab(&mut self, forward: bool) {
         let tabs = ListTab::ALL;
         let current = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
-        let next = if forward { current + 1 } else { current + tabs.len() - 1 };
+        let next = if forward {
+            current + 1
+        } else {
+            current + tabs.len() - 1
+        };
         self.set_tab(tabs[next % tabs.len()]);
     }
 
@@ -78,11 +86,15 @@ impl App {
             }
             KeyCode::Char('d') if layouts && pending == Some('d') => {
                 if let Some(layout) = self.selected_layout() {
-                    self.mode = Mode::ConfirmDeleteLayout { name: layout.name.clone() };
+                    self.mode = Mode::ConfirmDeleteLayout {
+                        name: layout.name.clone(),
+                    };
                 }
             }
             KeyCode::Char('d') if layouts => self.pending = Some('d'),
-            KeyCode::Char('q' | '?' | '/' | '[' | ']' | 'a' | 'R') | KeyCode::Tab | KeyCode::BackTab => {
+            KeyCode::Char('q' | '?' | '/' | '[' | ']' | 'a' | 'R')
+            | KeyCode::Tab
+            | KeyCode::BackTab => {
                 return false;
             }
             // Connection actions don't apply here.
@@ -101,7 +113,15 @@ mod tests {
     fn tags_tab_ignores_connection_actions() {
         let mut app = app();
         app.on_key(ch(']'));
-        for k in [ch('x'), ch('e'), ch('f'), ch('d'), ch('d'), ch('y'), ch('y')] {
+        for k in [
+            ch('x'),
+            ch('e'),
+            ch('f'),
+            ch('d'),
+            ch('d'),
+            ch('y'),
+            ch('y'),
+        ] {
             app.on_key(k);
         }
         assert!(matches!(app.mode, Mode::Normal));

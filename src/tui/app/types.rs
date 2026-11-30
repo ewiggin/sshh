@@ -40,19 +40,30 @@ pub struct SessionKey {
 
 impl SessionKey {
     pub fn ssh(host: i64) -> Self {
-        Self { host, kind: SessionKind::Ssh }
+        Self {
+            host,
+            kind: SessionKind::Ssh,
+        }
     }
 
     pub fn sftp(host: i64) -> Self {
-        Self { host, kind: SessionKind::Sftp }
+        Self {
+            host,
+            kind: SessionKind::Sftp,
+        }
     }
 }
 
 /// Operation the main loop must run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
-    Save { id: Option<i64>, data: Box<HostData> },
-    Delete { alias: String },
+    Save {
+        id: Option<i64>,
+        data: Box<HostData>,
+    },
+    Delete {
+        alias: String,
+    },
     Copy(Box<HostData>),
     /// Edit the focused form field with $EDITOR.
     Editor,
@@ -63,7 +74,10 @@ pub enum Request {
     OpenSessions(Vec<(Host, SessionKind)>),
     /// Save a layout, replacing the one with the same name.
     SaveLayout(Layout),
-    RenameLayout { from: String, to: String },
+    RenameLayout {
+        from: String,
+        to: String,
+    },
     /// Make a layout the one opened at startup (`None`: no default).
     DefaultLayout(Option<String>),
     DeleteLayout(String),
@@ -85,7 +99,10 @@ pub enum Request {
     /// Copy the text of a session's screen between two cells (row, column),
     /// both included, in reading order.
     CopySelection(SessionKey, (u16, u16), (u16, u16)),
-    External { program: External, host: Box<Host> },
+    External {
+        program: External,
+        host: Box<Host>,
+    },
     /// Open the theme picker (the themes are read from disk).
     Themes,
     /// Save the theme in config.toml.
@@ -93,7 +110,10 @@ pub enum Request {
     /// Save the list order in config.toml.
     SaveSort(SortOrder),
     /// Pin a connection to the top of the list (or unpin it).
-    Pin { id: i64, pinned: bool },
+    Pin {
+        id: i64,
+        pinned: bool,
+    },
 }
 
 /// A pane of the terminal columns: (column, row inside the column).

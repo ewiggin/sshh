@@ -55,7 +55,8 @@ pub fn save_key(key: &str, value: &str) -> Result<PathBuf> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    fs::write(&path, set_key(&text, key, value)).with_context(|| format!("writing {}", path.display()))?;
+    fs::write(&path, set_key(&text, key, value))
+        .with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
 }
 
@@ -65,9 +66,14 @@ fn set_key(text: &str, key: &str, value: &str) -> String {
     let line = format!("{key} = {}", toml::Value::String(value.into()));
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     // Top-level keys go before the first table.
-    let top = lines.iter().position(|l| l.trim_start().starts_with('[')).unwrap_or(lines.len());
+    let top = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with('['))
+        .unwrap_or(lines.len());
     let existing = lines[..top].iter().position(|l| {
-        l.trim_start().strip_prefix(key).is_some_and(|rest| rest.trim_start().starts_with('='))
+        l.trim_start()
+            .strip_prefix(key)
+            .is_some_and(|rest| rest.trim_start().starts_with('='))
     });
     match existing {
         Some(i) => lines[i] = line,
@@ -83,7 +89,10 @@ pub fn from_toml<T: serde::de::DeserializeOwned>(text: &str) -> Result<T> {
     toml::from_str(text).map_err(|e| {
         let message = e.message().trim().replace('\n', " ");
         match e.span() {
-            Some(span) => anyhow!("line {}: {message}", text[..span.start].matches('\n').count() + 1),
+            Some(span) => anyhow!(
+                "line {}: {message}",
+                text[..span.start].matches('\n').count() + 1
+            ),
             None => anyhow!("{message}"),
         }
     })
@@ -97,7 +106,14 @@ mod tests {
     fn parse_settings() {
         assert_eq!(from_toml::<Config>("").unwrap(), Config::default());
         let config: Config = from_toml("theme = \"monokai\"\nrestore_panes = true\n").unwrap();
-        assert_eq!(config, Config { theme: Some("monokai".into()), restore_panes: true, sort: None });
+        assert_eq!(
+            config,
+            Config {
+                theme: Some("monokai".into()),
+                restore_panes: true,
+                sort: None
+            }
+        );
         // Unknown keys are allowed (for settings of newer versions).
         assert!(from_toml::<Config>("future = 1\n").is_ok());
         let e = from_toml::<Config>("restore_panes = \"yes\"\n").unwrap_err();
@@ -108,13 +124,23 @@ mod tests {
     fn set_key_keeps_the_rest_of_the_file() {
         assert_eq!(set_key("", "theme", "monokai"), "theme = \"monokai\"\n");
         assert_eq!(
-            set_key("# mine\ntheme = \"old\"\nother = 1\n", "theme", "gruvbox-dark"),
+            set_key(
+                "# mine\ntheme = \"old\"\nother = 1\n",
+                "theme",
+                "gruvbox-dark"
+            ),
             "# mine\ntheme = \"gruvbox-dark\"\nother = 1\n"
         );
         // A key inside a table is not the top-level one.
-        assert_eq!(set_key("[x]\ntheme = 1\n", "theme", "a"), "theme = \"a\"\n[x]\ntheme = 1\n");
+        assert_eq!(
+            set_key("[x]\ntheme = 1\n", "theme", "a"),
+            "theme = \"a\"\n[x]\ntheme = 1\n"
+        );
         // `sort` is not `sorted`.
-        assert_eq!(set_key("sorted = 1\n", "sort", "recent"), "sort = \"recent\"\nsorted = 1\n");
+        assert_eq!(
+            set_key("sorted = 1\n", "sort", "recent"),
+            "sort = \"recent\"\nsorted = 1\n"
+        );
         let text = set_key(&set_key("# c\n", "theme", "m"), "sort", "frecency");
         let config: Config = from_toml(&text).unwrap();
         assert_eq!(config.theme.as_deref(), Some("m"));

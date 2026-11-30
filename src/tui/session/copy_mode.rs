@@ -50,7 +50,13 @@ impl CopyMode {
         let query = self.query.to_lowercase();
         let n = self.lines.len();
         (1..=n)
-            .map(|step| if backwards { (self.cursor + n - step) % n } else { (self.cursor + step) % n })
+            .map(|step| {
+                if backwards {
+                    (self.cursor + n - step) % n
+                } else {
+                    (self.cursor + step) % n
+                }
+            })
             .find(|&i| self.lines[i].to_lowercase().contains(&query))
     }
 }
@@ -85,7 +91,12 @@ impl Session {
                 screen.set_scrollback(back);
                 let top = history - back;
                 let skip = lines.len() - top;
-                lines.extend(screen.rows(0, cols).skip(skip).map(|l| l.trim_end().to_string()));
+                lines.extend(
+                    screen
+                        .rows(0, cols)
+                        .skip(skip)
+                        .map(|l| l.trim_end().to_string()),
+                );
             }
             screen.set_scrollback(offset);
             let cursor = if offset == 0 {
@@ -133,7 +144,9 @@ impl Session {
 
     /// Handles a key in history mode.
     pub fn copy_key(&mut self, key: KeyEvent) -> CopyAction {
-        let Some(mut copy) = self.copy.take() else { return CopyAction::None };
+        let Some(mut copy) = self.copy.take() else {
+            return CopyAction::None;
+        };
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let rows = usize::from(self.size.0);
         let last = copy.lines.len().saturating_sub(1);
@@ -194,13 +207,19 @@ impl Session {
                     }
                     KeyCode::Char('g') => copy.pending_g = true,
                     KeyCode::Char('v' | 'V') => {
-                        copy.anchor = if copy.anchor.is_some() { None } else { Some(copy.cursor) };
+                        copy.anchor = if copy.anchor.is_some() {
+                            None
+                        } else {
+                            Some(copy.cursor)
+                        };
                     }
                     KeyCode::Char('/') => copy.prompt = Some(String::new()),
-                    KeyCode::Char(c @ ('n' | 'N')) if !copy.query.is_empty() => match copy.find(c == 'n') {
-                        Some(line) => copy.cursor = line,
-                        None => copy.message = Some(format!("'{}' not found", copy.query)),
-                    },
+                    KeyCode::Char(c @ ('n' | 'N')) if !copy.query.is_empty() => {
+                        match copy.find(c == 'n') {
+                            Some(line) => copy.cursor = line,
+                            None => copy.message = Some(format!("'{}' not found", copy.query)),
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -266,7 +285,10 @@ mod tests {
         session.start_copy_mode();
         keys(&mut session, "/nope");
         session.copy_key(plain(KeyCode::Enter));
-        assert_eq!(session.copy_mode().unwrap().message.as_deref(), Some("'nope' not found"));
+        assert_eq!(
+            session.copy_mode().unwrap().message.as_deref(),
+            Some("'nope' not found")
+        );
         assert_eq!(keys(&mut session, "q"), CopyAction::Exit);
     }
 }

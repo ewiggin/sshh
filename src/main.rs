@@ -32,13 +32,21 @@ fn main() -> ExitCode {
 
 fn run() -> anyhow::Result<()> {
     let raw: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let Some(args) = raw.iter().map(|a| a.to_str().map(String::from)).collect::<Option<Vec<_>>>() else {
+    let Some(args) = raw
+        .iter()
+        .map(|a| a.to_str().map(String::from))
+        .collect::<Option<Vec<_>>>()
+    else {
         // Non UTF-8 arguments: don't interpret them, hand them to ssh.
         match connect::exec_ssh(&raw)? {}
     };
 
     if args.is_empty() {
-        return if std::io::stdout().is_terminal() { tui::run() } else { cli::list() };
+        return if std::io::stdout().is_terminal() {
+            tui::run()
+        } else {
+            cli::list()
+        };
     }
     if cli::is_own_command(&args) {
         return cli::run(args);

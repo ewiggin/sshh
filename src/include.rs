@@ -124,11 +124,21 @@ pub fn include_state() -> Result<IncludeState> {
 fn scan_includes(text: &str, ssh_dir: &Path, target: &Path) -> IncludeState {
     let mut in_block = false;
     for line in text.lines().map(str::trim) {
-        let Some((key, value)) = crate::ssh_args::parse_option(line) else { continue };
+        let Some((key, value)) = crate::ssh_args::parse_option(line) else {
+            continue;
+        };
         match key.to_ascii_lowercase().as_str() {
             "host" | "match" => in_block = true,
-            "include" if value.split_whitespace().any(|p| includes(p, ssh_dir, target)) => {
-                return if in_block { IncludeState::Misplaced } else { IncludeState::Ok };
+            "include"
+                if value
+                    .split_whitespace()
+                    .any(|p| includes(p, ssh_dir, target)) =>
+            {
+                return if in_block {
+                    IncludeState::Misplaced
+                } else {
+                    IncludeState::Ok
+                };
             }
             _ => {}
         }
@@ -142,7 +152,11 @@ fn includes(pattern: &str, ssh_dir: &Path, target: &Path) -> bool {
         Some(rest) => ssh_dir.parent().unwrap_or(ssh_dir).join(rest),
         None => PathBuf::from(pattern),
     };
-    let pattern = if pattern.is_absolute() { pattern } else { ssh_dir.join(pattern) };
+    let pattern = if pattern.is_absolute() {
+        pattern
+    } else {
+        ssh_dir.join(pattern)
+    };
     let (Some(pat_name), Some(name)) = (
         pattern.file_name().and_then(|n| n.to_str()),
         target.file_name().and_then(|n| n.to_str()),
@@ -166,7 +180,10 @@ mod tests {
                 user: Some("deploy".into()),
                 port: Some(2222),
                 identity_file: Some("~/.ssh/my key".into()),
-                extra_options: vec![SshOption { key: "LocalForward".into(), value: "8080 localhost:80".into() }],
+                extra_options: vec![SshOption {
+                    key: "LocalForward".into(),
+                    value: "8080 localhost:80".into(),
+                }],
                 name: Some("Web".into()),
                 description: Some("Frontend".into()),
                 notes: Some("secret".into()),
@@ -196,11 +213,20 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("config");
         fs::write(&file, render(&[host("web")])).unwrap();
-        let out = std::process::Command::new("ssh").arg("-G").arg("-F").arg(&file).arg("web").output();
+        let out = std::process::Command::new("ssh")
+            .arg("-G")
+            .arg("-F")
+            .arg(&file)
+            .arg("web")
+            .output();
         fs::remove_dir_all(&dir).unwrap();
         let Ok(out) = out else { return }; // without ssh installed there is nothing to check
         let text = String::from_utf8_lossy(&out.stdout);
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         assert!(text.contains("hostname 10.0.0.5"));
         assert!(text.contains("port 2222"));
         assert!(text.contains("localforward 8080 [localhost]:80"));
@@ -211,10 +237,19 @@ mod tests {
         let ssh = Path::new("/home/u/.ssh");
         let target = ssh.join("config.d/sshh.conf");
         let state = |text: &str| scan_includes(text, ssh, &target);
-        assert_eq!(state("Include config.d/sshh.conf\nHost a\n"), IncludeState::Ok);
+        assert_eq!(
+            state("Include config.d/sshh.conf\nHost a\n"),
+            IncludeState::Ok
+        );
         assert_eq!(state("Include ~/.ssh/config.d/*\n"), IncludeState::Ok);
-        assert_eq!(state("Include /home/u/.ssh/config.d/*.conf\n"), IncludeState::Ok);
-        assert_eq!(state("Host a\n  User b\nInclude config.d/sshh.conf\n"), IncludeState::Misplaced);
+        assert_eq!(
+            state("Include /home/u/.ssh/config.d/*.conf\n"),
+            IncludeState::Ok
+        );
+        assert_eq!(
+            state("Host a\n  User b\nInclude config.d/sshh.conf\n"),
+            IncludeState::Misplaced
+        );
         assert_eq!(state("Include config.d/otro.conf\n"), IncludeState::Missing);
         assert_eq!(state(""), IncludeState::Missing);
     }

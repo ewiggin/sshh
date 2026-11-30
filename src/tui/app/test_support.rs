@@ -58,7 +58,10 @@ pub(super) fn type_query(app: &mut App, q: &str) {
 }
 
 pub(super) fn aliases(app: &App) -> Vec<&str> {
-    app.entries.iter().map(|e| app.hosts[e.index].data.alias.as_str()).collect()
+    app.entries
+        .iter()
+        .map(|e| app.hosts[e.index].data.alias.as_str())
+        .collect()
 }
 
 /// App with a live session on db1 (selected) and an ended one on dev.
@@ -94,7 +97,10 @@ pub(super) fn columns(app: &App) -> Vec<String> {
     app.columns
         .iter()
         .map(|panes| {
-            let aliases: Vec<&str> = panes.iter().map(|k| app.host(k.host).unwrap().data.alias.as_str()).collect();
+            let aliases: Vec<&str> = panes
+                .iter()
+                .map(|k| app.host(k.host).unwrap().data.alias.as_str())
+                .collect();
             aliases.join("/")
         })
         .collect()
@@ -103,5 +109,13 @@ pub(super) fn columns(app: &App) -> Vec<String> {
 /// Layout 'ops': columns [web1, db1 (sftp)], [99] and [dev].
 pub(super) fn layout() -> Layout {
     // Connection 99 no longer exists.
-    Layout { name: "ops".into(), columns: vec![vec![(1, false), (2, true)], vec![(99, false)], vec![(3, false)]], default: false }
+    Layout {
+        name: "ops".into(),
+        columns: vec![
+            vec![(1, false), (2, true)],
+            vec![(99, false)],
+            vec![(3, false)],
+        ],
+        default: false,
+    }
 }

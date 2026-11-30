@@ -12,15 +12,24 @@ pub const HELP: &[(&str, &str)] = &[
     ("Space", "show the connection in the active pane"),
     ("Alt-v", "show it in a new column, right of the active one"),
     ("Alt--", "show it in a new pane below the last column"),
-    ("Alt-h/j/k/l", "focus left / down / up / right (also Alt-arrows)"),
+    (
+        "Alt-h/j/k/l",
+        "focus left / down / up / right (also Alt-arrows)",
+    ),
     ("Alt-1 … Alt-9", "jump to column N"),
-    ("Alt-J", "stack the pane below the column on its right (or left)"),
+    (
+        "Alt-J",
+        "stack the pane below the column on its right (or left)",
+    ),
     ("Alt-K", "take the pane out into its own column"),
     ("Alt-H / Alt-L", "move the column left / right"),
     ("Alt-n / Alt-p", "next / previous session in the pane"),
     ("Alt-w", "close the pane (the session keeps running)"),
     ("Alt-f / Alt-z", "full screen for the active pane (toggle)"),
-    ("Alt-s", "history mode: j/k, / search, n/N, v select, y copy"),
+    (
+        "Alt-s",
+        "history mode: j/k, / search, n/N, v select, y copy",
+    ),
     ("Alt-a", "broadcast: type in every visible pane (toggle)"),
     ("x", "close the connection's sessions (ssh and sftp)"),
     ("X", "close every session and pane"),
@@ -30,15 +39,27 @@ pub const HELP: &[(&str, &str)] = &[
     ("gg / G", "go to top / bottom"),
     ("Ctrl-d/u", "half page down / up"),
     ("Ctrl-f/b", "page down / up"),
-    ("Tab / S-Tab", "next / previous pane (list, details, terminal)"),
+    (
+        "Tab / S-Tab",
+        "next / previous pane (list, details, terminal)",
+    ),
     ("/", "search (filters while typing; #tag by tag)"),
     ("[ / ]", "tabs: connections / tags / layouts"),
     ("Space (on a tag)", "filter the connections by it"),
     ("Alt-v (on a tag)", "open all its connections in panes"),
-    ("Layouts tab", "a saves the panes, Space opens, r renames, dd deletes"),
-    ("* (on a layout)", "open it (without connecting) when sshh starts ★"),
+    (
+        "Layouts tab",
+        "a saves the panes, Space opens, r renames, dd deletes",
+    ),
+    (
+        "* (on a layout)",
+        "open it (without connecting) when sshh starts ★",
+    ),
     ("Esc", "back / clear search"),
-    ("? then /", "search this help: n/N next/prev match, Esc clears"),
+    (
+        "? then /",
+        "search this help: n/N next/prev match, Esc clears",
+    ),
     ("", ""),
     ("a", "add connection"),
     ("Enter / e, t", "edit / edit tags"),
@@ -47,7 +68,10 @@ pub const HELP: &[(&str, &str)] = &[
     ("s", "sftp in a new column, next to the ssh one"),
     ("c", "install your public key (ssh-copy-id)"),
     ("*", "pin to the top of the list / unpin ★"),
-    ("o", "change sort (frecency / recent / most used / alphabetical)"),
+    (
+        "o",
+        "change sort (frecency / recent / most used / alphabetical)",
+    ),
     ("R", "reload"),
     ("T", "theme (shown while moving, Enter saves)"),
     ("q / Ctrl-c", "quit"),
@@ -98,7 +122,10 @@ impl HelpState {
     }
 
     pub(super) fn scroll_by(&mut self, delta: isize) {
-        self.scroll = self.scroll.saturating_add_signed(delta).min(self.max_scroll());
+        self.scroll = self
+            .scroll
+            .saturating_add_signed(delta)
+            .min(self.max_scroll());
     }
 
     /// Fuzzy search, like the connection list, over each line's key and
@@ -118,7 +145,10 @@ impl HelpState {
             }
             let haystack = format!("{key} {desc}");
             indices.clear();
-            if pattern.indices(Utf32Str::new(&haystack, &mut buf), matcher, &mut indices).is_none() {
+            if pattern
+                .indices(Utf32Str::new(&haystack, &mut buf), matcher, &mut indices)
+                .is_none()
+            {
                 continue;
             }
             indices.sort_unstable();
@@ -126,11 +156,18 @@ impl HelpState {
             let key_len = key.chars().count();
             let positions = indices.iter().map(|&i| i as usize);
             let key_hl = positions.clone().filter(|&i| i < key_len).collect();
-            let desc_hl = positions.filter(|&i| i > key_len).map(|i| i - key_len - 1).collect();
+            let desc_hl = positions
+                .filter(|&i| i > key_len)
+                .map(|i| i - key_len - 1)
+                .collect();
             self.matches.push((line, key_hl, desc_hl));
         }
         let from = self.scroll;
-        self.current = self.matches.iter().position(|(l, ..)| *l >= from).or((!self.matches.is_empty()).then_some(0));
+        self.current = self
+            .matches
+            .iter()
+            .position(|(l, ..)| *l >= from)
+            .or((!self.matches.is_empty()).then_some(0));
         self.show_current();
     }
 
@@ -138,14 +175,20 @@ impl HelpState {
     fn next_match(&mut self, forward: bool) {
         let n = self.matches.len();
         if let Some(c) = self.current.filter(|_| n > 0) {
-            self.current = Some(if forward { (c + 1) % n } else { (c + n - 1) % n });
+            self.current = Some(if forward {
+                (c + 1) % n
+            } else {
+                (c + n - 1) % n
+            });
             self.show_current();
         }
     }
 
     /// Scrolls so the current match is visible.
     fn show_current(&mut self) {
-        let Some(line) = self.current_line() else { return };
+        let Some(line) = self.current_line() else {
+            return;
+        };
         let height = self.height.max(1);
         if line < self.scroll {
             self.scroll = line;
@@ -158,7 +201,9 @@ impl HelpState {
 impl App {
     /// Keys in the help: scroll, search (`/`, `n`/`N`) and close.
     pub(super) fn on_help_key(&mut self, key: KeyEvent, ctrl: bool) {
-        let Mode::Help(help) = &mut self.mode else { return };
+        let Mode::Help(help) = &mut self.mode else {
+            return;
+        };
         if help.typing {
             match key.code {
                 KeyCode::Esc => {

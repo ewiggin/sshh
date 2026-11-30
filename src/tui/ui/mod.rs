@@ -17,13 +17,13 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, BorderType};
 
+use super::app::{App, Focus, Mode, SessionKey, SessionState};
+use super::session::Session;
 use detail::draw_detail;
 use dialogs::{draw_confirm, draw_help, draw_layout_name, draw_themes};
 use footer::draw_footer;
 use list::{draw_list, draw_search};
 use panes::{draw_columns, draw_pane};
-use super::app::{App, Focus, Mode, SessionKey, SessionState};
-use super::session::Session;
 
 // Only the 16 ANSI colors (plus the terminal's default foreground and
 // background), so the UI follows the terminal theme (e.g. Omarchy themes,
@@ -47,7 +47,11 @@ fn selection(focused: bool) -> Style {
 
 /// Mark left of the selected row: the accent while its pane has the focus.
 fn selection_mark(focused: bool) -> Span<'static> {
-    if focused { "▌".fg(ACCENT) } else { " ".into() }
+    if focused {
+        "▌".fg(ACCENT)
+    } else {
+        " ".into()
+    }
 }
 
 /// Below this width the list goes on top and the panes below it (lazygit's
@@ -64,7 +68,13 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
         app.search_area = Rect::default();
         app.detail_area = Rect::default();
         app.columns_area = main;
-        draw_pane(frame, app, sessions, (app.active_column, app.active_row), main);
+        draw_pane(
+            frame,
+            app,
+            sessions,
+            (app.active_column, app.active_row),
+            main,
+        );
     } else {
         app.portrait = main.width < PORTRAIT_WIDTH;
         let (search, list, detail, right) = if app.portrait {
@@ -74,7 +84,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
             let top_height = (main.height * 2 / 5).max(10).min(main.height);
             let [top, right] =
                 Layout::vertical([Constraint::Length(top_height), Constraint::Fill(1)]).areas(main);
-            let [search, rest] = Layout::vertical([Constraint::Length(3), Constraint::Fill(1)]).areas(top);
+            let [search, rest] =
+                Layout::vertical([Constraint::Length(3), Constraint::Fill(1)]).areas(top);
             let [list, detail] =
                 Layout::horizontal([Constraint::Percentage(55), Constraint::Fill(1)]).areas(rest);
             (search, list, detail, right)
@@ -86,7 +97,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
             let left_width = share.max(min_width);
             app.columns_room = main.width - min_width;
             let [left, right] =
-                Layout::horizontal([Constraint::Length(left_width), Constraint::Fill(1)]).areas(main);
+                Layout::horizontal([Constraint::Length(left_width), Constraint::Fill(1)])
+                    .areas(main);
             let [search, list, detail] = Layout::vertical([
                 Constraint::Length(3),
                 Constraint::Percentage(55),
@@ -106,7 +118,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
         Mode::Form(form) => form.render(frame),
         Mode::ConfirmDelete { alias } => draw_confirm(
             frame,
-            vec!["Delete connection ".into(), alias.clone().bold(), "?".into()],
+            vec![
+                "Delete connection ".into(),
+                alias.clone().bold(),
+                "?".into(),
+            ],
             "delete",
         ),
         Mode::ConfirmDeleteLayout { name } => draw_confirm(
@@ -117,7 +133,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
         Mode::LayoutName { name, rename } => draw_layout_name(frame, name, rename.is_some()),
         Mode::ConfirmClose { alias, .. } => draw_confirm(
             frame,
-            vec!["Close the session of ".into(), alias.clone().bold(), "?".into()],
+            vec![
+                "Close the session of ".into(),
+                alias.clone().bold(),
+                "?".into(),
+            ],
             "close",
         ),
         Mode::ConfirmCloseAll { sessions } => draw_confirm(
@@ -141,7 +161,9 @@ pub fn block(title: &str, focused: bool) -> Block<'_> {
         .border_type(BorderType::Rounded)
         .title(format!(" {title} "));
     if focused {
-        block.border_style(Style::new().fg(ACCENT)).title_style(Style::new().bold())
+        block
+            .border_style(Style::new().fg(ACCENT))
+            .title_style(Style::new().bold())
     } else {
         block.border_style(Style::new().dim())
     }
@@ -152,8 +174,12 @@ fn pane_focused(app: &App, focus: Focus) -> bool {
 }
 
 fn centered(area: Rect, width: u16, height: u16) -> Rect {
-    let [area] = Layout::horizontal([Constraint::Length(width)]).flex(Flex::Center).areas(area);
-    let [area] = Layout::vertical([Constraint::Length(height)]).flex(Flex::Center).areas(area);
+    let [area] = Layout::horizontal([Constraint::Length(width)])
+        .flex(Flex::Center)
+        .areas(area);
+    let [area] = Layout::vertical([Constraint::Length(height)])
+        .flex(Flex::Center)
+        .areas(area);
     area
 }
 
@@ -167,7 +193,11 @@ fn highlighted<'a>(text: &'a str, positions: &[usize]) -> Vec<Span<'a>> {
         .enumerate()
         .map(|(i, c)| {
             let span = Span::raw(c.to_string());
-            if positions.contains(&i) { span.style(hl) } else { span }
+            if positions.contains(&i) {
+                span.style(hl)
+            } else {
+                span
+            }
         })
         .collect()
 }

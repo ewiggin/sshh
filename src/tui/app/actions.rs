@@ -33,13 +33,18 @@ impl App {
 
     pub(super) fn run_selected(&mut self, program: External) {
         if let Some(host) = self.selected_host() {
-            self.request = Some(Request::External { program, host: Box::new(host.clone()) });
+            self.request = Some(Request::External {
+                program,
+                host: Box::new(host.clone()),
+            });
         }
     }
 
     /// Closes the selected connection's sessions (asking first if one is alive).
     pub(super) fn close_selected(&mut self) {
-        let Some(host) = self.selected_host() else { return };
+        let Some(host) = self.selected_host() else {
+            return;
+        };
         let (id, alias) = (host.id, host.data.alias.clone());
         match self.selected_session() {
             Some(SessionState::Alive) => self.mode = Mode::ConfirmClose { id, alias },
@@ -73,7 +78,9 @@ impl App {
 
     /// Keys in the add/edit form.
     pub(super) fn on_form_key(&mut self, key: KeyEvent) {
-        let Mode::Form(form) = &mut self.mode else { return };
+        let Mode::Form(form) = &mut self.mode else {
+            return;
+        };
         match form.on_key(key) {
             // Only the wizard ignores destinations, and it isn't in the TUI.
             FormEvent::None | FormEvent::Ignore => {}
@@ -85,7 +92,10 @@ impl App {
                     _ => None,
                 };
                 if let Some(data) = form.submit() {
-                    self.request = Some(Request::Save { id, data: Box::new(data) });
+                    self.request = Some(Request::Save {
+                        id,
+                        data: Box::new(data),
+                    });
                 }
             }
         }
@@ -116,8 +126,8 @@ impl App {
 mod tests {
     use super::*;
     use crate::tui::app::SessionKey;
-    use crate::tui::form;
     use crate::tui::app::test_support::*;
+    use crate::tui::form;
 
     #[test]
     fn x_closes_every_session_of_the_connection() {
@@ -125,7 +135,8 @@ mod tests {
         app.on_key(ch(' '));
         app.on_key(alt('h'));
         app.on_key(ch('s'));
-        app.sessions.insert(SessionKey::sftp(2), SessionState::Alive);
+        app.sessions
+            .insert(SessionKey::sftp(2), SessionState::Alive);
         app.on_key(alt('h'));
         app.on_key(alt('h'));
         app.on_key(ch('x'));
@@ -148,7 +159,12 @@ mod tests {
         app.on_key(ch('d'));
         app.on_key(ch('d'));
         app.on_key(ch('y'));
-        assert_eq!(app.request, Some(Request::Delete { alias: "db1".into() }));
+        assert_eq!(
+            app.request,
+            Some(Request::Delete {
+                alias: "db1".into()
+            })
+        );
     }
 
     #[test]
@@ -172,10 +188,14 @@ mod tests {
         app.on_key(ch('a'));
         assert_eq!(app.request, None);
         app.on_key(key(KeyCode::Enter));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 3));
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 3)
+        );
         app.request = None;
         app.on_key(ch(' '));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 3));
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 3)
+        );
     }
 
     #[test]
@@ -254,7 +274,9 @@ mod tests {
     fn edit_form_submits_save_request() {
         let mut app = app();
         app.on_key(ch('t'));
-        let Mode::Form(form) = &app.mode else { panic!("no form") };
+        let Mode::Form(form) = &app.mode else {
+            panic!("no form")
+        };
         assert_eq!((form.kind, form.focus), (FormKind::Edit(1), form::TAGS));
         for c in ", nuevo".chars() {
             app.on_key(ch(c));
@@ -277,7 +299,9 @@ mod tests {
         let mut app = app();
         app.on_key(ch('a'));
         app.on_saved(Err("already exists".into()));
-        let Mode::Form(form) = &app.mode else { panic!("no form") };
+        let Mode::Form(form) = &app.mode else {
+            panic!("no form")
+        };
         assert_eq!(form.error.as_deref(), Some("already exists"));
     }
 }

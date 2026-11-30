@@ -14,7 +14,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ratatui::DefaultTerminal;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+};
 use ratatui::layout::{Constraint, Layout, Position};
 use ratatui::style::Stylize;
 use ratatui::text::Line;
@@ -22,7 +24,9 @@ use ratatui::text::Line;
 use crate::db::{self, Db};
 use crate::model::{Host, HostData};
 use crate::{config, connect, include, theme};
-use app::{App, External, Focus, Mode, Outcome, Request, SessionKey, SessionKind, SessionState, SortOrder};
+use app::{
+    App, External, Focus, Mode, Outcome, Request, SessionKey, SessionKind, SessionState, SortOrder,
+};
 use form::{Form, FormEvent, FormKind};
 use session::{CopyAction, Session};
 
@@ -47,8 +51,14 @@ pub fn run() -> Result<()> {
         match SortOrder::from_name(name) {
             Some(sort) => app.set_sort(sort),
             None => {
-                let names: Vec<_> = SortOrder::ALL.iter().map(|s| format!("'{}'", s.name())).collect();
-                app.error(format!("Unknown sort '{name}' in config.toml (use {})", names.join(", ")));
+                let names: Vec<_> = SortOrder::ALL
+                    .iter()
+                    .map(|s| format!("'{}'", s.name()))
+                    .collect();
+                app.error(format!(
+                    "Unknown sort '{name}' in config.toml (use {})",
+                    names.join(", ")
+                ));
             }
         }
     }
@@ -94,7 +104,11 @@ fn event_loop(
                 redraw = true;
             }
         }
-        let timeout = if sessions.is_empty() { Duration::from_secs(1) } else { Duration::from_millis(15) };
+        let timeout = if sessions.is_empty() {
+            Duration::from_secs(1)
+        } else {
+            Duration::from_millis(15)
+        };
         if !event::poll(timeout)? {
             continue;
         }
@@ -122,16 +136,34 @@ fn sync_sessions(sessions: &mut Sessions, app: &mut App) {
             && let Some(host) = app.hosts.iter().find(|h| h.id == key.host)
         {
             let (alias, kind) = (&host.data.alias, key.kind.label());
-            app.info(format!("Session '{alias}' ({kind}): {}", session.exit().unwrap_or_default()));
+            app.info(format!(
+                "Session '{alias}' ({kind}): {}",
+                session.exit().unwrap_or_default()
+            ));
         }
     }
-    app.mouse_sessions =
-        sessions.iter().filter(|(_, s)| s.exit().is_none() && s.wants_mouse()).map(|(id, _)| *id).collect();
-    app.history_sessions =
-        sessions.iter().filter(|(_, s)| s.copy_mode().is_some()).map(|(id, _)| *id).collect();
+    app.mouse_sessions = sessions
+        .iter()
+        .filter(|(_, s)| s.exit().is_none() && s.wants_mouse())
+        .map(|(id, _)| *id)
+        .collect();
+    app.history_sessions = sessions
+        .iter()
+        .filter(|(_, s)| s.copy_mode().is_some())
+        .map(|(id, _)| *id)
+        .collect();
     app.sessions = sessions
         .iter()
-        .map(|(id, s)| (*id, if s.exit().is_none() { SessionState::Alive } else { SessionState::Ended }))
+        .map(|(id, s)| {
+            (
+                *id,
+                if s.exit().is_none() {
+                    SessionState::Alive
+                } else {
+                    SessionState::Ended
+                },
+            )
+        })
         .collect();
     if app.columns.is_empty() {
         app.broadcast = false;
@@ -188,14 +220,21 @@ fn open_session(
     // Approximate size; the first draw fits it to its column.
     let area = app.columns_area;
     let columns = app.columns.len().max(1) as u16;
-    let (rows, cols) = (area.height.saturating_sub(2), (area.width / columns).saturating_sub(2));
+    let (rows, cols) = (
+        area.height.saturating_sub(2),
+        (area.width / columns).saturating_sub(2),
+    );
     let command = match kind {
         SessionKind::Ssh => connect::session_command(db, host),
         SessionKind::Sftp => Ok(("sftp".into(), connect::tool_args(host))),
     };
-    let spawned = command
-        .and_then(|(bin, args)| Session::spawn(&bin, &args, rows.max(10), cols.max(20), Arc::clone(dirty)));
-    let key = SessionKey { host: host.id, kind };
+    let spawned = command.and_then(|(bin, args)| {
+        Session::spawn(&bin, &args, rows.max(10), cols.max(20), Arc::clone(dirty))
+    });
+    let key = SessionKey {
+        host: host.id,
+        kind,
+    };
     match spawned {
         Ok(session) => {
             // Replaces a finished session of the same kind, if any.
@@ -240,7 +279,12 @@ fn run_external(
             ("ssh-copy-id".into(), args)
         }
     };
-    let name = bin.to_string_lossy().rsplit('/').next().unwrap_or_default().to_string();
+    let name = bin
+        .to_string_lossy()
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_string();
     match term::run_external(terminal, &bin, &args) {
         Ok(status) if status.success() => app.info(format!("{name} finished")),
         Ok(status) => app.error(format!("{name} exited with {status}")),
@@ -274,7 +318,11 @@ fn handle_request(
             }
         }
         Request::Delete { alias } => {
-            let id = app.hosts.iter().find(|h| h.data.alias == alias).map(|h| h.id);
+            let id = app
+                .hosts
+                .iter()
+                .find(|h| h.data.alias == alias)
+                .map(|h| h.id);
             match db.delete_by_alias(&alias) {
                 Ok(_) => {
                     if let Some(id) = id {
@@ -392,7 +440,10 @@ fn handle_request(
             }
         }
         Request::CopySelection(id, start, end) => {
-            let text = sessions.get(&id).map(|s| s.text_between(start, end)).unwrap_or_default();
+            let text = sessions
+                .get(&id)
+                .map(|s| s.text_between(start, end))
+                .unwrap_or_default();
             if !text.is_empty() {
                 match term::copy(&text) {
                     Ok(()) => app.info(format!("Copied {} characters", text.chars().count())),
@@ -430,8 +481,15 @@ fn handle_request(
         Request::Pin { id, pinned } => match db.set_pinned(id, pinned) {
             Ok(()) => {
                 app.set_hosts(db.list_hosts()?, Some(id));
-                let alias = app.selected_host().map(|h| h.data.alias.clone()).unwrap_or_default();
-                app.info(if pinned { format!("Pinned '{alias}'") } else { format!("Unpinned '{alias}'") });
+                let alias = app
+                    .selected_host()
+                    .map(|h| h.data.alias.clone())
+                    .unwrap_or_default();
+                app.info(if pinned {
+                    format!("Pinned '{alias}'")
+                } else {
+                    format!("Unpinned '{alias}'")
+                });
             }
             Err(e) => app.error(format!("Could not pin the connection: {e:#}")),
         },
@@ -509,7 +567,11 @@ pub fn wizard(db: &mut Db, prefill: &HostData, destination: &str) -> Result<Wiza
 /// The add form on its own, for `sshh add` without a destination. Returns what
 /// was saved, or `None` if it was cancelled.
 pub fn add_form(db: &mut Db, prefill: &HostData) -> Result<Option<HostData>> {
-    let focus = if prefill.alias.is_empty() { form::ALIAS } else { form::HOSTNAME };
+    let focus = if prefill.alias.is_empty() {
+        form::ALIAS
+    } else {
+        form::HOSTNAME
+    };
     let mut form = Form::new(FormKind::Add, prefill).focus(focus);
     let mut terminal = term::init()?;
     let end = form_loop(&mut terminal, db, &mut form, None);
@@ -542,8 +604,8 @@ fn form_loop(
     loop {
         terminal.draw(|frame| {
             if let Some(header) = &header {
-                let [area, _] =
-                    Layout::vertical([Constraint::Length(2), Constraint::Fill(1)]).areas(frame.area());
+                let [area, _] = Layout::vertical([Constraint::Length(2), Constraint::Fill(1)])
+                    .areas(frame.area());
                 frame.render_widget(header, area);
             }
             form.render(frame);

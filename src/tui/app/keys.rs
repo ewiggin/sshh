@@ -19,10 +19,14 @@ impl App {
         match key.code {
             // Panes one under the other: j/k (and l) go through all of them,
             // h back to the list.
-            KeyCode::Char('j' | 'l') | KeyCode::Down | KeyCode::Right if in_terminal && self.stacked => {
+            KeyCode::Char('j' | 'l') | KeyCode::Down | KeyCode::Right
+                if in_terminal && self.stacked =>
+            {
                 self.focus_stacked(true);
             }
-            KeyCode::Char('k') | KeyCode::Up if in_terminal && self.stacked => self.focus_stacked(false),
+            KeyCode::Char('k') | KeyCode::Up if in_terminal && self.stacked => {
+                self.focus_stacked(false)
+            }
             KeyCode::Char('h') | KeyCode::Left if in_terminal && self.stacked => self.focus_list(),
             // Focus, like vim; the list is the leftmost column.
             KeyCode::Char('h') | KeyCode::Left if in_terminal && column > 0 => {
@@ -197,7 +201,10 @@ impl App {
             }
             KeyCode::Char('*') => {
                 if let Some(host) = self.selected_host() {
-                    self.request = Some(Request::Pin { id: host.id, pinned: !host.data.pinned });
+                    self.request = Some(Request::Pin {
+                        id: host.id,
+                        pinned: !host.data.pinned,
+                    });
                 }
             }
             KeyCode::Char(c @ ('g' | 'd' | 'y')) if !ctrl => {
@@ -219,7 +226,11 @@ impl App {
             panes.push(Focus::Terminal);
         }
         let current = panes.iter().position(|f| *f == self.focus).unwrap_or(0);
-        let next = if forward { current + 1 } else { current + panes.len() - 1 };
+        let next = if forward {
+            current + 1
+        } else {
+            current + panes.len() - 1
+        };
         match panes[next % panes.len()] {
             Focus::Terminal => self.focus_pane(self.active_column, self.active_row),
             pane => self.focus = pane,
@@ -245,7 +256,9 @@ impl App {
             'g' => self.select(0),
             'd' => {
                 if let Some(host) = self.selected_host() {
-                    self.mode = Mode::ConfirmDelete { alias: host.data.alias.clone() };
+                    self.mode = Mode::ConfirmDelete {
+                        alias: host.data.alias.clone(),
+                    };
                 }
             }
             'y' => {
@@ -263,8 +276,8 @@ mod tests {
     use ratatui::layout::Rect;
 
     use super::*;
-    use crate::tui::app::{Outcome, SessionKey};
     use crate::tui::app::test_support::*;
+    use crate::tui::app::{Outcome, SessionKey};
 
     #[test]
     fn vim_navigation() {
@@ -314,29 +327,53 @@ mod tests {
         app.on_key(ch(' '));
         app.on_key(alt('h'));
         app.on_key(alt('s'));
-        assert_eq!((app.focus, app.request.take()), (Focus::Terminal, Some(Request::StartHistory(SessionKey::ssh(2)))));
+        assert_eq!(
+            (app.focus, app.request.take()),
+            (
+                Focus::Terminal,
+                Some(Request::StartHistory(SessionKey::ssh(2)))
+            )
+        );
         // The loop reports the session is in history mode: keys go there.
         app.history_sessions.insert(SessionKey::ssh(2));
         app.on_key(ch('k'));
-        assert_eq!(app.request.take(), Some(Request::HistoryKey(SessionKey::ssh(2), ch('k'))));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::HistoryKey(SessionKey::ssh(2), ch('k')))
+        );
         app.on_key(alt('s'));
         assert_eq!(app.request, None);
         app.history_sessions.clear();
         app.on_key(ch('k'));
-        assert_eq!(app.request.take(), Some(Request::Input(SessionKey::ssh(2), ch('k'))));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::Input(SessionKey::ssh(2), ch('k')))
+        );
     }
 
     #[test]
     fn terminal_focus_sends_keys_to_the_active_column() {
         let mut app = app_with_sessions();
         app.on_key(ch(' '));
-        for k in [ch('q'), ctrl('c'), key(KeyCode::Esc), ch('/'), key(KeyCode::Tab)] {
+        for k in [
+            ch('q'),
+            ctrl('c'),
+            key(KeyCode::Esc),
+            ch('/'),
+            key(KeyCode::Tab),
+        ] {
             app.on_key(k);
-            assert_eq!(app.request.take(), Some(Request::Input(SessionKey::ssh(2), k)));
+            assert_eq!(
+                app.request.take(),
+                Some(Request::Input(SessionKey::ssh(2), k))
+            );
         }
         assert_eq!(app.outcome, None);
         app.on_paste("ls\n");
-        assert_eq!(app.request.take(), Some(Request::Paste(SessionKey::ssh(2), "ls\n".into())));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::Paste(SessionKey::ssh(2), "ls\n".into()))
+        );
     }
 
     #[test]
@@ -356,7 +393,10 @@ mod tests {
         app.on_key(key(KeyCode::BackTab));
         assert_eq!(app.focus, Focus::Terminal);
         app.on_key(key(KeyCode::Tab));
-        assert_eq!(app.request.take(), Some(Request::Input(SessionKey::ssh(2), key(KeyCode::Tab))));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::Input(SessionKey::ssh(2), key(KeyCode::Tab)))
+        );
         app.on_key(alt('h'));
         app.on_key(key(KeyCode::Tab));
         app.on_key(key(KeyCode::Tab));

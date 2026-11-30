@@ -18,7 +18,12 @@ use crate::tui::session::Session;
 
 /// Right side: the terminal columns, or an overview of the selected
 /// connection when no column is open.
-pub(super) fn draw_columns(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Session>, area: Rect) {
+pub(super) fn draw_columns(
+    frame: &mut Frame,
+    app: &mut App,
+    sessions: &HashMap<SessionKey, Session>,
+    area: Rect,
+) {
     app.columns_area = area;
     if app.columns.is_empty() {
         draw_overview(frame, app, area);
@@ -26,10 +31,15 @@ pub(super) fn draw_columns(frame: &mut Frame, app: &mut App, sessions: &HashMap<
     }
     // In portrait mode, or when the columns don't fit side by side, every
     // pane goes under the previous one.
-    app.stacked = app.portrait || usize::from(area.width) < app.columns.len() * usize::from(MIN_COLUMN_WIDTH);
+    app.stacked =
+        app.portrait || usize::from(area.width) < app.columns.len() * usize::from(MIN_COLUMN_WIDTH);
     if app.stacked {
-        let panes: Vec<Pane> =
-            app.columns.iter().enumerate().flat_map(|(c, panes)| (0..panes.len()).map(move |r| (c, r))).collect();
+        let panes: Vec<Pane> = app
+            .columns
+            .iter()
+            .enumerate()
+            .flat_map(|(c, panes)| (0..panes.len()).map(move |r| (c, r)))
+            .collect();
         let rects = Layout::vertical(vec![Constraint::Fill(1); panes.len()]).split(area);
         for (pane, rect) in panes.into_iter().zip(rects.iter()) {
             draw_pane(frame, app, sessions, pane, *rect);
@@ -38,7 +48,8 @@ pub(super) fn draw_columns(frame: &mut Frame, app: &mut App, sessions: &HashMap<
     }
     let columns = Layout::horizontal(vec![Constraint::Fill(1); app.columns.len()]).split(area);
     for (c, column) in columns.iter().enumerate() {
-        let panes = Layout::vertical(vec![Constraint::Fill(1); app.columns[c].len()]).split(*column);
+        let panes =
+            Layout::vertical(vec![Constraint::Fill(1); app.columns[c].len()]).split(*column);
         for (r, pane) in panes.iter().enumerate() {
             draw_pane(frame, app, sessions, (c, r), *pane);
         }
@@ -52,8 +63,12 @@ fn draw_overview(frame: &mut Frame, app: &App, area: Rect) {
     let title = match host {
         None => "sshh".to_string(),
         Some(host) => match app.host_session(host.id) {
-            Some(SessionState::Alive) => format!("{} — session running · Space shows it", host.data.alias),
-            Some(SessionState::Ended) => format!("{} — session ended · Space reconnects", host.data.alias),
+            Some(SessionState::Alive) => {
+                format!("{} — session running · Space shows it", host.data.alias)
+            }
+            Some(SessionState::Ended) => {
+                format!("{} — session ended · Space reconnects", host.data.alias)
+            }
             None => format!("{} — not connected", host.data.alias),
         },
     };
@@ -72,7 +87,10 @@ fn draw_overview(frame: &mut Frame, app: &App, area: Rect) {
             ],
             Vec::new(),
         ),
-        None => (vec![Line::from("No connection selected.".dim())], Vec::new()),
+        None => (
+            vec![Line::from("No connection selected.".dim())],
+            Vec::new(),
+        ),
     };
 
     // When space is short the history goes first, then the logo.
@@ -101,7 +119,11 @@ fn draw_overview(frame: &mut Frame, app: &App, area: Rect) {
     }
     lines.extend(center_block(info, inner.width));
     let top = inner.height.saturating_sub(lines.len() as u16) / 2;
-    let area = Rect { y: inner.y + top, height: inner.height - top, ..inner };
+    let area = Rect {
+        y: inner.y + top,
+        height: inner.height - top,
+        ..inner
+    };
     frame.render_widget(Paragraph::new(lines), area);
 }
 
@@ -162,11 +184,14 @@ pub(super) fn draw_pane(
     (column, row): Pane,
     area: Rect,
 ) {
-    app.pane_areas.push(((column, row), Block::bordered().inner(area)));
+    app.pane_areas
+        .push(((column, row), Block::bordered().inner(area)));
     let focused =
         pane_focused(app, Focus::Terminal) && (column, row) == (app.active_column, app.active_row);
     let key = app.columns[column][row];
-    let Some(host) = app.host(key.host) else { return };
+    let Some(host) = app.host(key.host) else {
+        return;
+    };
     // "2" for a column with a single pane, "2.1", "2.2"… when they are stacked.
     let number = match app.columns[column].len() {
         1 => (column + 1).to_string(),
@@ -179,8 +204,14 @@ pub(super) fn draw_pane(
     };
 
     let Some(session) = sessions.get(&key) else {
-        let title = format!("{number} {} — {what} · no session · Enter connects", host.data.alias);
-        let text = vec![Line::default(), Line::from(vec!["  ".into(), host.data.target().bold()])];
+        let title = format!(
+            "{number} {} — {what} · no session · Enter connects",
+            host.data.alias
+        );
+        let text = vec![
+            Line::default(),
+            Line::from(vec!["  ".into(), host.data.target().bold()]),
+        ];
         frame.render_widget(Paragraph::new(text).block(block(&title, focused)), area);
         return;
     };
@@ -190,7 +221,12 @@ pub(super) fn draw_pane(
     let copy = session.copy_mode();
     let mut title = match (copy, session.exit()) {
         (Some(copy), _) => {
-            let mut title = format!("{number} {} — history {}/{}", host.data.alias, copy.cursor + 1, copy.total());
+            let mut title = format!(
+                "{number} {} — history {}/{}",
+                host.data.alias,
+                copy.cursor + 1,
+                copy.total()
+            );
             if let Some(prompt) = &copy.prompt {
                 title.push_str(&format!(" · /{prompt}█"));
             } else if let Some(message) = &copy.message {
@@ -199,7 +235,10 @@ pub(super) fn draw_pane(
             title
         }
         (None, None) => format!("{number} ● {} — {what}", host.data.alias),
-        (None, Some(exit)) => format!("{number} {} — {what} · {exit} · Enter reconnects", host.data.alias),
+        (None, Some(exit)) => format!(
+            "{number} {} — {what} · {exit} · Enter reconnects",
+            host.data.alias
+        ),
     };
     if copy.is_none() && screen.scrollback() > 0 {
         title.push_str(&format!(" · scrolled back {}", screen.scrollback()));
@@ -211,7 +250,9 @@ pub(super) fn draw_pane(
     let receiving = app.broadcast
         && copy.is_none()
         && session.exit().is_none()
-        && app.active_key().is_some_and(|active| app.input_targets(active).contains(&key));
+        && app
+            .active_key()
+            .is_some_and(|active| app.input_targets(active).contains(&key));
     if receiving {
         title.push_str(" · BROADCAST");
     }
@@ -239,8 +280,15 @@ pub(super) fn draw_pane(
         let inner = Block::bordered().inner(area);
         for row in 0..inner.height {
             if let Some((from, to)) = selection.columns(row, inner.width) {
-                let rect = Rect { x: inner.x + from, y: inner.y + row, width: to - from, height: 1 };
-                frame.buffer_mut().set_style(rect, Style::new().add_modifier(Modifier::REVERSED));
+                let rect = Rect {
+                    x: inner.x + from,
+                    y: inner.y + row,
+                    width: to - from,
+                    height: 1,
+                };
+                frame
+                    .buffer_mut()
+                    .set_style(rect, Style::new().add_modifier(Modifier::REVERSED));
             }
         }
     }
@@ -253,8 +301,14 @@ pub(super) fn draw_pane(
         for row in 0..inner.height {
             let line = top + usize::from(row);
             if (from..=to).contains(&line) {
-                let rect = Rect { y: inner.y + row, height: 1, ..inner };
-                frame.buffer_mut().set_style(rect, Style::new().add_modifier(Modifier::REVERSED));
+                let rect = Rect {
+                    y: inner.y + row,
+                    height: 1,
+                    ..inner
+                };
+                frame
+                    .buffer_mut()
+                    .set_style(rect, Style::new().add_modifier(Modifier::REVERSED));
             }
         }
     }
@@ -265,7 +319,11 @@ fn overview_lines(host: &Host) -> Vec<Line<'static>> {
         Line::from(vec![format!("{k:<7}").fg(ACCENT).bold(), desc.into()])
     };
     vec![
-        Line::from(vec![host.data.alias.clone().bold(), " — ".dim(), host.data.target().into()]),
+        Line::from(vec![
+            host.data.alias.clone().bold(),
+            " — ".dim(),
+            host.data.target().into(),
+        ]),
         Line::default(),
         key("Space", "open a session here"),
         key("Alt-v", "open it in a new column"),

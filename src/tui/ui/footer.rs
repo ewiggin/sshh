@@ -12,21 +12,36 @@ pub(super) fn draw_footer(frame: &mut Frame, app: &App, mut area: Rect) {
     if app.broadcast {
         // Always visible, even over a status message.
         let badge = " BROADCAST · Alt-a stops ";
-        let [left, rest] =
-            Layout::horizontal([Constraint::Length(badge.chars().count() as u16), Constraint::Fill(1)]).areas(area);
+        let [left, rest] = Layout::horizontal([
+            Constraint::Length(badge.chars().count() as u16),
+            Constraint::Fill(1),
+        ])
+        .areas(area);
         frame.render_widget(Line::from(badge.fg(BROADCAST).bold().reversed()), left);
         area = rest;
     }
     if let Some(status) = &app.status {
-        let color = if status.error { Color::Red } else { Color::Green };
+        let color = if status.error {
+            Color::Red
+        } else {
+            Color::Green
+        };
         frame.render_widget(Line::from(format!(" {}", status.text)).fg(color), area);
         return;
     }
-    let active = app.active_key().and_then(|key| app.sessions.get(&key).copied());
+    let active = app
+        .active_key()
+        .and_then(|key| app.sessions.get(&key).copied());
     let keys: &[(&str, &str)] = match (&app.mode, app.focus, active) {
-        (Mode::Search, ..) => &[("", "type to filter"), ("↑↓ Ctrl-j/k", "move"), ("Enter/Esc", "back to list")],
+        (Mode::Search, ..) => &[
+            ("", "type to filter"),
+            ("↑↓ Ctrl-j/k", "move"),
+            ("Enter/Esc", "back to list"),
+        ],
         (_, Focus::Terminal, Some(_))
-            if app.active_key().is_some_and(|key| app.history_sessions.contains(&key)) =>
+            if app
+                .active_key()
+                .is_some_and(|key| app.history_sessions.contains(&key)) =>
         {
             &[
                 ("j/k", "move"),
@@ -48,11 +63,23 @@ pub(super) fn draw_footer(frame: &mut Frame, app: &App, mut area: Rect) {
             ("Alt-n/p", "session"),
             ("", "other keys go to ssh"),
         ],
-        (_, Focus::Terminal, _) => {
-            &[("Enter", "connect"), ("Esc Alt-h", "back"), ("Alt-w", "close pane")]
-        }
-        (_, Focus::Detail, _) => &[("j/k", "scroll"), ("Tab/S-Tab", "next/prev pane"), ("Esc", "list"), ("q", "quit")],
-        (Mode::LayoutName { rename: Some(_), .. }, ..) => &[("", "type the new name of the layout")],
+        (_, Focus::Terminal, _) => &[
+            ("Enter", "connect"),
+            ("Esc Alt-h", "back"),
+            ("Alt-w", "close pane"),
+        ],
+        (_, Focus::Detail, _) => &[
+            ("j/k", "scroll"),
+            ("Tab/S-Tab", "next/prev pane"),
+            ("Esc", "list"),
+            ("q", "quit"),
+        ],
+        (
+            Mode::LayoutName {
+                rename: Some(_), ..
+            },
+            ..,
+        ) => &[("", "type the new name of the layout")],
         (Mode::LayoutName { .. }, ..) => &[("", "an existing name replaces that layout")],
         _ if app.tab == ListTab::Layouts => &[
             ("Space", "open layout"),

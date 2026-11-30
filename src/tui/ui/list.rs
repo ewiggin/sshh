@@ -8,7 +8,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Cell, HighlightSpacing, Paragraph, Row, Table, Wrap};
 
 use super::detail::tags_text;
-use super::{ACCENT, MATCH, TAG, block, highlighted, pane_focused, selection, selection_mark, session_dot};
+use super::{
+    ACCENT, MATCH, TAG, block, highlighted, pane_focused, selection, selection_mark, session_dot,
+};
 use crate::cli::short_age;
 use crate::db;
 use crate::tui::app::{App, Focus, ListTab, Mode, SessionState};
@@ -43,14 +45,20 @@ fn list_block(app: &mut App, area: Rect) -> Block<'static> {
                 ListTab::Connections => " Connections ".to_string(),
                 ListTab::Tags if counts || tab == app.tab => format!(" Tags {} ", app.tags.len()),
                 ListTab::Tags => " Tags ".to_string(),
-                ListTab::Layouts if counts || tab == app.tab => format!(" Layouts {} ", app.layouts.len()),
+                ListTab::Layouts if counts || tab == app.tab => {
+                    format!(" Layouts {} ", app.layouts.len())
+                }
                 ListTab::Layouts => " Layouts ".to_string(),
             };
             (tab, text)
         })
     };
     // In a narrow pane only the active tab shows its count.
-    let width = |tabs: &[(ListTab, String)]| tabs.iter().map(|(_, t)| t.chars().count() + 1).sum::<usize>();
+    let width = |tabs: &[(ListTab, String)]| {
+        tabs.iter()
+            .map(|(_, t)| t.chars().count() + 1)
+            .sum::<usize>()
+    };
     let mut tabs = titles(true);
     if width(&tabs) > usize::from(area.width) {
         tabs = titles(false);
@@ -73,12 +81,19 @@ fn list_block(app: &mut App, area: Rect) -> Block<'static> {
         };
         spans.push(Span::styled(text, style));
     }
-    let mut block = Block::bordered().border_type(BorderType::Rounded).title(Line::from(spans));
+    let mut block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .title(Line::from(spans));
     if app.tab == ListTab::Connections {
         // On the bottom border: the top one is for the tabs.
-        block = block.title_bottom(Line::from(format!(" {} ", app.sort.label()).dim()).right_aligned());
+        block =
+            block.title_bottom(Line::from(format!(" {} ", app.sort.label()).dim()).right_aligned());
     }
-    if focused { block.border_style(Style::new().fg(ACCENT)) } else { block.border_style(Style::new().dim()) }
+    if focused {
+        block.border_style(Style::new().fg(ACCENT))
+    } else {
+        block.border_style(Style::new().dim())
+    }
 }
 
 pub(super) fn draw_list(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -92,17 +107,29 @@ pub(super) fn draw_list(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     if app.entries.is_empty() {
-        let msg = if app.hosts.is_empty() { "No connections yet.\nPress 'a' to add one." } else { "No results." };
-        let p = Paragraph::new(msg).dim().centered().wrap(Wrap { trim: false });
-        let [middle] = Layout::vertical([Constraint::Length(2)]).flex(Flex::Center).areas(app.rows_area);
+        let msg = if app.hosts.is_empty() {
+            "No connections yet.\nPress 'a' to add one."
+        } else {
+            "No results."
+        };
+        let p = Paragraph::new(msg)
+            .dim()
+            .centered()
+            .wrap(Wrap { trim: false });
+        let [middle] = Layout::vertical([Constraint::Length(2)])
+            .flex(Flex::Center)
+            .areas(app.rows_area);
         frame.render_widget(block, area);
         frame.render_widget(p, middle);
         return;
     }
 
     // Computed first, so the rows below only borrow fields of `app`, not `app`.
-    let states: Vec<Option<SessionState>> =
-        app.entries.iter().map(|e| app.host_session(app.hosts[e.index].id)).collect();
+    let states: Vec<Option<SessionState>> = app
+        .entries
+        .iter()
+        .map(|e| app.host_session(app.hosts[e.index].id))
+        .collect();
     let now = db::now();
     let rows = app.entries.iter().zip(states).map(|(e, state)| {
         let host = &app.hosts[e.index];
@@ -131,12 +158,19 @@ pub(super) fn draw_list(frame: &mut Frame, app: &mut App, area: Rect) {
             Cell::from(Line::from(spans)),
         ])
     });
-    let table = Table::new(rows, [Constraint::Length(1), Constraint::Length(3), Constraint::Fill(1)])
-        .block(block)
-        .column_spacing(1)
-        .row_highlight_style(selection(focused))
-        .highlight_symbol(selection_mark(focused))
-        .highlight_spacing(HighlightSpacing::Always);
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Fill(1),
+        ],
+    )
+    .block(block)
+    .column_spacing(1)
+    .row_highlight_style(selection(focused))
+    .highlight_symbol(selection_mark(focused))
+    .highlight_spacing(HighlightSpacing::Always);
     frame.render_stateful_widget(table, area, &mut app.table);
 }
 
@@ -144,8 +178,12 @@ pub(super) fn draw_list(frame: &mut Frame, app: &mut App, area: Rect) {
 fn draw_tags(frame: &mut Frame, app: &mut App, block: Block<'static>, area: Rect) {
     let focused = pane_focused(app, Focus::List);
     if app.tags.is_empty() {
-        let p = Paragraph::new("No tags yet.\nAdd them with 't'.").dim().centered();
-        let [middle] = Layout::vertical([Constraint::Length(2)]).flex(Flex::Center).areas(app.rows_area);
+        let p = Paragraph::new("No tags yet.\nAdd them with 't'.")
+            .dim()
+            .centered();
+        let [middle] = Layout::vertical([Constraint::Length(2)])
+            .flex(Flex::Center)
+            .areas(app.rows_area);
         frame.render_widget(block, area);
         frame.render_widget(p, middle);
         return;
@@ -168,8 +206,12 @@ fn draw_tags(frame: &mut Frame, app: &mut App, block: Block<'static>, area: Rect
 fn draw_layouts(frame: &mut Frame, app: &mut App, block: Block<'static>, area: Rect) {
     let focused = pane_focused(app, Focus::List);
     if app.layouts.is_empty() {
-        let p = Paragraph::new("No layouts yet.\nOpen some panes and press 'a'.").dim().centered();
-        let [middle] = Layout::vertical([Constraint::Length(2)]).flex(Flex::Center).areas(app.rows_area);
+        let p = Paragraph::new("No layouts yet.\nOpen some panes and press 'a'.")
+            .dim()
+            .centered();
+        let [middle] = Layout::vertical([Constraint::Length(2)])
+            .flex(Flex::Center)
+            .areas(app.rows_area);
         frame.render_widget(block, area);
         frame.render_widget(p, middle);
         return;
@@ -182,7 +224,10 @@ fn draw_layouts(frame: &mut Frame, app: &mut App, block: Block<'static>, area: R
         } else {
             Line::from(l.name.clone())
         };
-        Row::new([Cell::from(name), Cell::from(Line::from(panes.to_string()).right_aligned().dim())])
+        Row::new([
+            Cell::from(name),
+            Cell::from(Line::from(panes.to_string()).right_aligned().dim()),
+        ])
     });
     let table = Table::new(rows, [Constraint::Fill(1), Constraint::Length(5)])
         .block(block)

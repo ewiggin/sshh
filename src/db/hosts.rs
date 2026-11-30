@@ -49,14 +49,20 @@ impl Db {
                 continue;
             };
             // Imports can pin but never unpin (ssh_config has no pins).
-            let data = &HostData { pinned: data.pinned || existing.data.pinned, ..data.clone() };
+            let data = &HostData {
+                pinned: data.pinned || existing.data.pinned,
+                ..data.clone()
+            };
             if same_data(&existing.data, data) {
                 report.unchanged.push(data.alias.clone());
                 continue;
             }
             match on_conflict {
                 OnConflict::Skip => {
-                    report.skipped.push((data.alias.clone(), "already exists with different data".into()));
+                    report.skipped.push((
+                        data.alias.clone(),
+                        "already exists with different data".into(),
+                    ));
                 }
                 OnConflict::Overwrite => {
                     update_in(&tx, existing.id, data)?;
@@ -64,7 +70,13 @@ impl Db {
                 }
                 OnConflict::Rename => {
                     let alias = free_alias(&tx, &data.alias)?;
-                    insert_in(&tx, &HostData { alias: alias.clone(), ..data.clone() })?;
+                    insert_in(
+                        &tx,
+                        &HostData {
+                            alias: alias.clone(),
+                            ..data.clone()
+                        },
+                    )?;
                     report.renamed.push((data.alias.clone(), alias));
                 }
             }
@@ -77,14 +89,21 @@ impl Db {
 
     /// Pins or unpins a connection (without touching `updated_at`).
     pub fn set_pinned(&self, id: i64, pinned: bool) -> Result<()> {
-        if self.conn.execute("UPDATE hosts SET pinned = ?2 WHERE id = ?1", params![id, pinned])? == 0 {
+        if self.conn.execute(
+            "UPDATE hosts SET pinned = ?2 WHERE id = ?1",
+            params![id, pinned],
+        )? == 0
+        {
             bail!("the connection no longer exists");
         }
         Ok(())
     }
 
     pub fn delete_by_alias(&self, alias: &str) -> Result<bool> {
-        Ok(self.conn.execute("DELETE FROM hosts WHERE alias = ?1", [alias])? > 0)
+        Ok(self
+            .conn
+            .execute("DELETE FROM hosts WHERE alias = ?1", [alias])?
+            > 0)
     }
 
     pub fn find_by_alias(&self, alias: &str) -> Result<Option<Host>> {
@@ -108,7 +127,11 @@ impl Db {
         );
         let host = self
             .conn
-            .query_row(&sql, params![hostname, user, port, local_user], host_from_row)
+            .query_row(
+                &sql,
+                params![hostname, user, port, local_user],
+                host_from_row,
+            )
             .optional()?;
         host.map(|h| with_tags(&self.conn, h)).transpose()
     }
@@ -117,8 +140,13 @@ impl Db {
     pub fn list_hosts(&self) -> Result<Vec<Host>> {
         let sql = format!("{HOST_SELECT} ORDER BY last_used DESC NULLS LAST, h.alias");
         let mut stmt = self.conn.prepare(&sql)?;
-        let hosts = stmt.query_map([], host_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
-        hosts.into_iter().map(|h| with_tags(&self.conn, h)).collect()
+        let hosts = stmt
+            .query_map([], host_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        hosts
+            .into_iter()
+            .map(|h| with_tags(&self.conn, h))
+            .collect()
     }
 }
 
@@ -259,7 +287,10 @@ fn check_alias_conflict(result: rusqlite::Result<usize>, alias: &str) -> Result<
 fn set_tags(conn: &Connection, host_id: i64, tags: &[String]) -> Result<()> {
     conn.execute("DELETE FROM host_tags WHERE host_id = ?1", [host_id])?;
     for tag in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
-        conn.execute("INSERT INTO tags (name) VALUES (?1) ON CONFLICT(name) DO NOTHING", [tag])?;
+        conn.execute(
+            "INSERT INTO tags (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
+            [tag],
+        )?;
         conn.execute(
             "INSERT OR IGNORE INTO host_tags (host_id, tag_id)
              SELECT ?1, id FROM tags WHERE name = ?2",
@@ -314,19 +345,43 @@ mod tests {
         assert_eq!(host.data.tmux_session.as_deref(), Some("ops"));
         assert_eq!(host.use_count, 0);
 
-        assert!(db.find_by_target("10.0.0.1", "root", 22, "me").unwrap().is_some());
-        assert!(db.find_by_target("10.0.0.1", "other", 22, "me").unwrap().is_none());
-        assert!(db.find_by_target("10.0.0.1", "root", 2222, "me").unwrap().is_none());
+        assert!(
+            db.find_by_target("10.0.0.1", "root", 22, "me")
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            db.find_by_target("10.0.0.1", "other", 22, "me")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            db.find_by_target("10.0.0.1", "root", 2222, "me")
+                .unwrap()
+                .is_none()
+        );
         assert!(db.find_by_alias("nope").unwrap().is_none());
     }
 
     #[test]
     fn target_without_user_matches_local_user() {
         let mut db = Db::open_in_memory().unwrap();
-        db.insert_host(&HostData { user: None, hostname: "Web.Example.com".into(), ..sample("w") })
-            .unwrap();
-        assert!(db.find_by_target("web.example.com", "me", 22, "me").unwrap().is_some());
-        assert!(db.find_by_target("web.example.com", "root", 22, "me").unwrap().is_none());
+        db.insert_host(&HostData {
+            user: None,
+            hostname: "Web.Example.com".into(),
+            ..sample("w")
+        })
+        .unwrap();
+        assert!(
+            db.find_by_target("web.example.com", "me", 22, "me")
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            db.find_by_target("web.example.com", "root", 22, "me")
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -335,12 +390,24 @@ mod tests {
         let a = db.insert_host(&sample("a")).unwrap();
         db.insert_host(&sample("b")).unwrap();
 
-        let data = HostData { alias: "a2".into(), tags: vec!["x".into()], ..sample("") };
+        let data = HostData {
+            alias: "a2".into(),
+            tags: vec!["x".into()],
+            ..sample("")
+        };
         db.update_host(a, &data).unwrap();
         let host = db.find_by_alias("a2").unwrap().unwrap();
         assert_eq!((host.id, host.data.tags), (a, vec!["x".to_string()]));
 
-        let err = db.update_host(a, &HostData { alias: "b".into(), ..data.clone() }).unwrap_err();
+        let err = db
+            .update_host(
+                a,
+                &HostData {
+                    alias: "b".into(),
+                    ..data.clone()
+                },
+            )
+            .unwrap_err();
         assert!(err.to_string().contains("already exists"));
         assert!(db.update_host(999, &data).is_err());
     }
@@ -357,57 +424,111 @@ mod tests {
     fn import_strategies() {
         let mut db = Db::open_in_memory().unwrap();
         db.insert_host(&sample("a")).unwrap();
-        let changed = HostData { hostname: "otro".into(), ..sample("a") };
+        let changed = HostData {
+            hostname: "otro".into(),
+            ..sample("a")
+        };
         let mut reordered = sample("a");
         reordered.tags.reverse();
-        let invalid = HostData { alias: "with space".into(), ..sample("") };
+        let invalid = HostData {
+            alias: "with space".into(),
+            ..sample("")
+        };
         let batch = [changed.clone(), sample("b"), invalid];
 
         let r = db.import_hosts(&batch, OnConflict::Skip, false).unwrap();
         assert_eq!(r.added, ["b"]);
         assert_eq!(r.skipped.len(), 2);
 
-        let r = db.import_hosts(&[reordered], OnConflict::Skip, false).unwrap();
+        let r = db
+            .import_hosts(&[reordered], OnConflict::Skip, false)
+            .unwrap();
         assert_eq!(r.unchanged, ["a"]);
 
-        let r = db.import_hosts(std::slice::from_ref(&changed), OnConflict::Rename, false).unwrap();
+        let r = db
+            .import_hosts(std::slice::from_ref(&changed), OnConflict::Rename, false)
+            .unwrap();
         assert_eq!(r.renamed, [("a".to_string(), "a-2".to_string())]);
 
-        let r = db.import_hosts(&[changed], OnConflict::Overwrite, false).unwrap();
+        let r = db
+            .import_hosts(&[changed], OnConflict::Overwrite, false)
+            .unwrap();
         assert_eq!(r.updated, ["a"]);
-        assert_eq!(db.find_by_alias("a").unwrap().unwrap().data.hostname, "otro");
+        assert_eq!(
+            db.find_by_alias("a").unwrap().unwrap().data.hostname,
+            "otro"
+        );
     }
 
     #[test]
     fn pinning() {
         let mut db = Db::open_in_memory().unwrap();
         let a = db.insert_host(&sample("a")).unwrap();
-        db.insert_host(&HostData { pinned: true, ..sample("b") }).unwrap();
+        db.insert_host(&HostData {
+            pinned: true,
+            ..sample("b")
+        })
+        .unwrap();
         assert!(db.find_by_alias("b").unwrap().unwrap().data.pinned);
 
         db.set_pinned(a, true).unwrap();
         let host = db.find_by_alias("a").unwrap().unwrap();
         assert!(host.data.pinned);
         // Editing keeps it (the form carries it along).
-        db.update_host(a, &HostData { hostname: "x".into(), ..host.data.clone() }).unwrap();
+        db.update_host(
+            a,
+            &HostData {
+                hostname: "x".into(),
+                ..host.data.clone()
+            },
+        )
+        .unwrap();
         assert!(db.find_by_alias("a").unwrap().unwrap().data.pinned);
         assert!(db.set_pinned(999, true).is_err());
 
         // Imports can pin but never unpin: an unpinned copy is unchanged.
-        let r = db.import_hosts(&[HostData { hostname: "x".into(), ..sample("a") }], OnConflict::Skip, false).unwrap();
+        let r = db
+            .import_hosts(
+                &[HostData {
+                    hostname: "x".into(),
+                    ..sample("a")
+                }],
+                OnConflict::Skip,
+                false,
+            )
+            .unwrap();
         assert_eq!(r.unchanged, ["a"]);
-        let r = db.import_hosts(&[HostData { hostname: "y".into(), ..sample("a") }], OnConflict::Overwrite, false).unwrap();
+        let r = db
+            .import_hosts(
+                &[HostData {
+                    hostname: "y".into(),
+                    ..sample("a")
+                }],
+                OnConflict::Overwrite,
+                false,
+            )
+            .unwrap();
         assert_eq!(r.updated, ["a"]);
         assert!(db.find_by_alias("a").unwrap().unwrap().data.pinned);
         db.insert_host(&sample("c")).unwrap();
-        db.import_hosts(&[HostData { pinned: true, ..sample("c") }], OnConflict::Overwrite, false).unwrap();
+        db.import_hosts(
+            &[HostData {
+                pinned: true,
+                ..sample("c")
+            }],
+            OnConflict::Overwrite,
+            false,
+        )
+        .unwrap();
         assert!(db.find_by_alias("c").unwrap().unwrap().data.pinned);
     }
 
     #[test]
     fn import_dry_run_rolls_back() {
         let mut db = Db::open_in_memory().unwrap();
-        let r = db.import_hosts(&[sample("a")], OnConflict::Skip, true).unwrap();
+        let r = db
+            .import_hosts(&[sample("a")], OnConflict::Skip, true)
+            .unwrap();
         assert_eq!(r.added, ["a"]);
         assert!(db.list_hosts().unwrap().is_empty());
     }
@@ -419,7 +540,10 @@ mod tests {
         db.record_connection(id, &[]).unwrap();
         assert!(db.delete_by_alias("a").unwrap());
         assert!(!db.delete_by_alias("a").unwrap());
-        let n: i64 = db.conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0)).unwrap();
+        let n: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 0);
     }
 }

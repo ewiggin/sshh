@@ -1,6 +1,8 @@
 //! Bytes an xterm-compatible terminal sends for keys and mouse events.
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use vt100::{MouseProtocolEncoding, MouseProtocolMode};
 
 /// Bytes an xterm-compatible terminal sends for a mouse event, according to
@@ -60,7 +62,8 @@ pub fn mouse_bytes(
                     bytes.push(u8::try_from(value).ok()?);
                 } else {
                     let mut buf = [0; 4];
-                    bytes.extend_from_slice(char::from_u32(value)?.encode_utf8(&mut buf).as_bytes());
+                    bytes
+                        .extend_from_slice(char::from_u32(value)?.encode_utf8(&mut buf).as_bytes());
                 }
             }
             Some(bytes)
@@ -186,7 +189,12 @@ mod tests {
     fn mouse_encodings_and_modes() {
         use MouseProtocolEncoding as E;
         use MouseProtocolMode as M;
-        let ev = |kind, column, row, modifiers| MouseEvent { kind, column, row, modifiers };
+        let ev = |kind, column, row, modifiers| MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers,
+        };
         let none = KeyModifiers::NONE;
         let down = ev(MouseEventKind::Down(MouseButton::Left), 4, 9, none);
         let up = ev(MouseEventKind::Up(MouseButton::Left), 4, 9, none);
@@ -194,23 +202,47 @@ mod tests {
         let drag = ev(MouseEventKind::Drag(MouseButton::Right), 1, 1, none);
         let moved = ev(MouseEventKind::Moved, 1, 1, none);
 
-        assert_eq!(mouse_bytes(down, M::PressRelease, E::Sgr).unwrap(), b"\x1b[<0;5;10M");
-        assert_eq!(mouse_bytes(up, M::PressRelease, E::Sgr).unwrap(), b"\x1b[<0;5;10m");
-        assert_eq!(mouse_bytes(wheel, M::PressRelease, E::Sgr).unwrap(), b"\x1b[<81;1;1M");
-        assert_eq!(mouse_bytes(down, M::PressRelease, E::Default).unwrap(), b"\x1b[M %*");
-        assert_eq!(mouse_bytes(up, M::PressRelease, E::Default).unwrap(), b"\x1b[M#%*");
-        assert_eq!(mouse_bytes(drag, M::ButtonMotion, E::Sgr).unwrap(), b"\x1b[<34;2;2M");
+        assert_eq!(
+            mouse_bytes(down, M::PressRelease, E::Sgr).unwrap(),
+            b"\x1b[<0;5;10M"
+        );
+        assert_eq!(
+            mouse_bytes(up, M::PressRelease, E::Sgr).unwrap(),
+            b"\x1b[<0;5;10m"
+        );
+        assert_eq!(
+            mouse_bytes(wheel, M::PressRelease, E::Sgr).unwrap(),
+            b"\x1b[<81;1;1M"
+        );
+        assert_eq!(
+            mouse_bytes(down, M::PressRelease, E::Default).unwrap(),
+            b"\x1b[M %*"
+        );
+        assert_eq!(
+            mouse_bytes(up, M::PressRelease, E::Default).unwrap(),
+            b"\x1b[M#%*"
+        );
+        assert_eq!(
+            mouse_bytes(drag, M::ButtonMotion, E::Sgr).unwrap(),
+            b"\x1b[<34;2;2M"
+        );
 
         // Modes filter what is reported.
         assert_eq!(mouse_bytes(down, M::None, E::Sgr), None);
         assert_eq!(mouse_bytes(up, M::Press, E::Sgr), None);
         assert_eq!(mouse_bytes(drag, M::PressRelease, E::Sgr), None);
         assert_eq!(mouse_bytes(moved, M::ButtonMotion, E::Sgr), None);
-        assert_eq!(mouse_bytes(moved, M::AnyMotion, E::Sgr).unwrap(), b"\x1b[<35;2;2M");
+        assert_eq!(
+            mouse_bytes(moved, M::AnyMotion, E::Sgr).unwrap(),
+            b"\x1b[<35;2;2M"
+        );
 
         // Far positions: not encodable in the default encoding, fine in UTF-8.
         let far = ev(MouseEventKind::Down(MouseButton::Left), 300, 0, none);
         assert_eq!(mouse_bytes(far, M::PressRelease, E::Default), None);
-        assert_eq!(mouse_bytes(far, M::PressRelease, E::Utf8).unwrap(), "\x1b[M \u{14d}!".as_bytes());
+        assert_eq!(
+            mouse_bytes(far, M::PressRelease, E::Utf8).unwrap(),
+            "\x1b[M \u{14d}!".as_bytes()
+        );
     }
 }

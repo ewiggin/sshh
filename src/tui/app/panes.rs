@@ -39,14 +39,20 @@ impl App {
     /// Focuses pane (`column`, `row`), clamping the row to the column, and
     /// selects its connection in the list.
     pub(super) fn focus_pane(&mut self, column: usize, row: usize) {
-        let Some(panes) = self.columns.get(column) else { return };
+        let Some(panes) = self.columns.get(column) else {
+            return;
+        };
         let row = row.min(panes.len() - 1);
         let key = panes[row];
         self.active_column = column;
         self.active_row = row;
         self.mode = Mode::Normal;
         self.focus = Focus::Terminal;
-        if let Some(entry) = self.entries.iter().position(|e| self.hosts[e.index].id == key.host) {
+        if let Some(entry) = self
+            .entries
+            .iter()
+            .position(|e| self.hosts[e.index].id == key.host)
+        {
             self.select(entry);
         }
     }
@@ -54,10 +60,23 @@ impl App {
     /// With the panes one under the other: focuses the next (or previous) one,
     /// in order, column by column.
     pub(super) fn focus_stacked(&mut self, forward: bool) {
-        let panes: Vec<Pane> =
-            self.columns.iter().enumerate().flat_map(|(c, panes)| (0..panes.len()).map(move |r| (c, r))).collect();
-        let Some(index) = panes.iter().position(|&p| p == (self.active_column, self.active_row)) else { return };
-        let next = if forward { (index + 1).min(panes.len() - 1) } else { index.saturating_sub(1) };
+        let panes: Vec<Pane> = self
+            .columns
+            .iter()
+            .enumerate()
+            .flat_map(|(c, panes)| (0..panes.len()).map(move |r| (c, r)))
+            .collect();
+        let Some(index) = panes
+            .iter()
+            .position(|&p| p == (self.active_column, self.active_row))
+        else {
+            return;
+        };
+        let next = if forward {
+            (index + 1).min(panes.len() - 1)
+        } else {
+            index.saturating_sub(1)
+        };
         let (column, row) = panes[next];
         self.focus_pane(column, row);
     }
@@ -76,9 +95,12 @@ impl App {
 
     /// Removes every pane of connection `host`.
     pub fn remove_columns_of_host(&mut self, host: i64) {
-        while let Some(pane) = self.columns.iter().enumerate().find_map(|(c, column)| {
-            column.iter().position(|k| k.host == host).map(|r| (c, r))
-        }) {
+        while let Some(pane) = self
+            .columns
+            .iter()
+            .enumerate()
+            .find_map(|(c, column)| column.iter().position(|k| k.host == host).map(|r| (c, r)))
+        {
             self.remove_pane(pane);
         }
     }
@@ -86,7 +108,9 @@ impl App {
     /// Removes a pane; the rest of its column (or the other columns) take the
     /// space.
     pub(super) fn remove_pane(&mut self, (column, row): Pane) {
-        let Some(panes) = self.columns.get_mut(column) else { return };
+        let Some(panes) = self.columns.get_mut(column) else {
+            return;
+        };
         if row >= panes.len() {
             return;
         }
@@ -109,7 +133,9 @@ impl App {
             }
         } else {
             self.active_column = self.active_column.min(self.columns.len() - 1);
-            self.active_row = self.active_row.min(self.columns[self.active_column].len() - 1);
+            self.active_row = self
+                .active_row
+                .min(self.columns[self.active_column].len() - 1);
         }
     }
 
@@ -158,20 +184,29 @@ impl App {
         if self.portrait {
             self.no_room_for_panes();
         } else {
-            self.error(format!("No room for another column (at least {MIN_COLUMN_WIDTH} characters each)"));
+            self.error(format!(
+                "No room for another column (at least {MIN_COLUMN_WIDTH} characters each)"
+            ));
         }
     }
 
     pub(super) fn no_room_for_panes(&mut self) {
-        self.error(format!("No room for another pane (at least {MIN_PANE_HEIGHT} lines each)"));
+        self.error(format!(
+            "No room for another pane (at least {MIN_PANE_HEIGHT} lines each)"
+        ));
     }
 
     /// Shows a session of the selected connection in the active pane or, with
     /// `new_column`, in a new column right of the active one. Opens the session
     /// if needed. A session already shown in a pane just gets focused.
     pub(super) fn open_in_column(&mut self, kind: SessionKind, new_column: bool) {
-        let Some(host) = self.selected_host().cloned() else { return };
-        let key = SessionKey { host: host.id, kind };
+        let Some(host) = self.selected_host().cloned() else {
+            return;
+        };
+        let key = SessionKey {
+            host: host.id,
+            kind,
+        };
         let (column, row) = match self.pane_of(key) {
             Some(pane) => {
                 if new_column {
@@ -184,7 +219,11 @@ impl App {
                     self.no_room_for_columns();
                     return;
                 }
-                let index = if self.columns.is_empty() { 0 } else { self.active_column + 1 };
+                let index = if self.columns.is_empty() {
+                    0
+                } else {
+                    self.active_column + 1
+                };
                 self.columns.insert(index, vec![key]);
                 self.zoomed = false;
                 (index, 0)
@@ -206,7 +245,9 @@ impl App {
             self.open_in_column(SessionKind::Ssh, true);
             return;
         }
-        let Some(host) = self.selected_host().cloned() else { return };
+        let Some(host) = self.selected_host().cloned() else {
+            return;
+        };
         let key = SessionKey::ssh(host.id);
         if let Some(pane) = self.pane_of(key) {
             self.already_open(&host, SessionKind::Ssh, pane);
@@ -239,7 +280,13 @@ impl App {
         keys.truncate(max_columns * self.max_panes_per_column());
         let (total, count) = (keys.len(), keys.len().min(max_columns));
         let mut keys = keys.into_iter();
-        (0..count).map(|c| keys.by_ref().take(total / count + usize::from(c < total % count)).collect()).collect()
+        (0..count)
+            .map(|c| {
+                keys.by_ref()
+                    .take(total / count + usize::from(c < total % count))
+                    .collect()
+            })
+            .collect()
     }
 
     /// Replaces the panes with `columns` (not empty), focusing the first one
@@ -305,7 +352,11 @@ impl App {
         if self.columns.get(column).is_none_or(|panes| panes.len() < 2) {
             return;
         }
-        let room = if self.portrait { self.columns.len() < MAX_COLUMNS } else { self.columns.len() < self.max_columns() };
+        let room = if self.portrait {
+            self.columns.len() < MAX_COLUMNS
+        } else {
+            self.columns.len() < self.max_columns()
+        };
         if !room {
             self.no_room_for_columns();
             return;
@@ -318,13 +369,23 @@ impl App {
     /// Moves the selection to the next (or previous) connection with a session.
     pub(super) fn switch_session(&mut self, forward: bool) {
         let with_session: Vec<usize> = (0..self.entries.len())
-            .filter(|&i| self.host_session(self.hosts[self.entries[i].index].id).is_some())
+            .filter(|&i| {
+                self.host_session(self.hosts[self.entries[i].index].id)
+                    .is_some()
+            })
             .collect();
         let current = self.table.selected().unwrap_or(0);
         let next = if forward {
-            with_session.iter().find(|&&i| i > current).or(with_session.first())
+            with_session
+                .iter()
+                .find(|&&i| i > current)
+                .or(with_session.first())
         } else {
-            with_session.iter().rev().find(|&&i| i < current).or(with_session.last())
+            with_session
+                .iter()
+                .rev()
+                .find(|&&i| i < current)
+                .or(with_session.last())
         };
         if let Some(&next) = next {
             self.select(next);
@@ -334,7 +395,9 @@ impl App {
     /// Shows the next (or previous) session in the active pane, skipping
     /// sessions already visible in other panes.
     pub(super) fn cycle_column_session(&mut self, forward: bool) {
-        let Some(current) = self.active_key() else { return };
+        let Some(current) = self.active_key() else {
+            return;
+        };
         let candidates: Vec<SessionKey> = self
             .entries
             .iter()
@@ -342,10 +405,18 @@ impl App {
                 let id = self.hosts[e.index].id;
                 [SessionKey::ssh(id), SessionKey::sftp(id)]
             })
-            .filter(|k| self.sessions.contains_key(k) && (*k == current || self.pane_of(*k).is_none()))
+            .filter(|k| {
+                self.sessions.contains_key(k) && (*k == current || self.pane_of(*k).is_none())
+            })
             .collect();
-        let Some(pos) = candidates.iter().position(|k| *k == current) else { return };
-        let next = if forward { pos + 1 } else { pos + candidates.len() - 1 };
+        let Some(pos) = candidates.iter().position(|k| *k == current) else {
+            return;
+        };
+        let next = if forward {
+            pos + 1
+        } else {
+            pos + candidates.len() - 1
+        };
         self.columns[self.active_column][self.active_row] = candidates[next % candidates.len()];
         self.focus_pane(self.active_column, self.active_row);
     }
@@ -374,10 +445,12 @@ impl App {
             Some((self.active_column, self.active_row))
         } else {
             let host = self.selected_host().map(|h| h.id);
-            self.columns
-                .iter()
-                .enumerate()
-                .find_map(|(c, panes)| panes.iter().position(|k| Some(k.host) == host).map(|r| (c, r)))
+            self.columns.iter().enumerate().find_map(|(c, panes)| {
+                panes
+                    .iter()
+                    .position(|k| Some(k.host) == host)
+                    .map(|r| (c, r))
+            })
         };
         if let Some(pane) = pane {
             self.remove_pane(pane);
@@ -414,7 +487,11 @@ impl App {
     /// Alt-H / Alt-L: swaps the active column with its left / right neighbour.
     pub(super) fn move_column(&mut self, right: bool) {
         let (column, row) = (self.active_column, self.active_row);
-        let to = if right { column.checked_add(1) } else { column.checked_sub(1) };
+        let to = if right {
+            column.checked_add(1)
+        } else {
+            column.checked_sub(1)
+        };
         if let Some(to) = to.filter(|&to| to < self.columns.len()) {
             self.columns.swap(column, to);
             self.focus_pane(to, row);
@@ -438,24 +515,34 @@ mod tests {
         app.on_key(ch('s'));
         assert_eq!(app.columns, [[SessionKey::ssh(2)], [SessionKey::sftp(2)]]);
         assert_eq!((app.focus, app.active_column), (Focus::Terminal, 1));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Sftp)) if h.id == 2));
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Sftp)) if h.id == 2)
+        );
 
         // Again: it's already open, so it's just focused.
-        app.sessions.insert(SessionKey::sftp(2), SessionState::Alive);
+        app.sessions
+            .insert(SessionKey::sftp(2), SessionState::Alive);
         app.request = None;
         app.on_key(alt('h'));
         app.on_key(alt('h'));
         app.on_key(ch('s'));
-        assert_eq!((app.columns.len(), app.active_column, &app.request), (2, 1, &None));
+        assert_eq!(
+            (app.columns.len(), app.active_column, &app.request),
+            (2, 1, &None)
+        );
         // Keys go to the sftp session of the active column.
         app.on_key(ch('l'));
-        assert_eq!(app.request.take(), Some(Request::Input(SessionKey::sftp(2), ch('l'))));
+        assert_eq!(
+            app.request.take(),
+            Some(Request::Input(SessionKey::sftp(2), ch('l')))
+        );
     }
 
     #[test]
     fn alt_n_also_cycles_through_sftp_sessions() {
         let mut app = app_with_sessions();
-        app.sessions.insert(SessionKey::sftp(2), SessionState::Alive);
+        app.sessions
+            .insert(SessionKey::sftp(2), SessionState::Alive);
         app.on_key(ch(' '));
         app.on_key(alt('n'));
         assert_eq!(app.columns, [[SessionKey::sftp(2)]]);
@@ -488,11 +575,19 @@ mod tests {
         app.on_key(alt('h'));
         assert_eq!(app.focus, Focus::List);
         // A third pane doesn't fit, whatever its width.
-        let web1 = app.entries.iter().position(|e| app.hosts[e.index].id == 1).unwrap();
+        let web1 = app
+            .entries
+            .iter()
+            .position(|e| app.hosts[e.index].id == 1)
+            .unwrap();
         app.select(web1);
         app.on_key(alt('v'));
         assert_eq!(columns(&app), ["db1", "dev"]);
-        assert!(app.status.as_ref().is_some_and(|s| s.error && s.text.contains("lines")));
+        assert!(
+            app.status
+                .as_ref()
+                .is_some_and(|s| s.error && s.text.contains("lines"))
+        );
         // Moving panes around is fine: there are as many.
         app.on_key(alt('l'));
         app.on_key(alt('J'));
@@ -510,12 +605,17 @@ mod tests {
         let mut app = app_with_sessions();
         app.on_key(ch(' '));
         // db1's session is alive: shown without reopening it.
-        assert_eq!((columns(&app), app.focus, &app.request), (names(&["db1"]), Focus::Terminal, &None));
+        assert_eq!(
+            (columns(&app), app.focus, &app.request),
+            (names(&["db1"]), Focus::Terminal, &None)
+        );
         app.on_key(alt('h'));
         app.on_key(ch('k'));
         app.on_key(ch(' '));
         assert_eq!(columns(&app), ["web1"]);
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 1));
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 1)
+        );
     }
 
     #[test]
@@ -560,7 +660,10 @@ mod tests {
         app.history_sessions.insert(db1);
         assert_eq!(app.input_targets(dev), [dev]);
         app.history_sessions.clear();
-        assert_eq!(app.input_targets(SessionKey::sftp(3)), [SessionKey::sftp(3)]);
+        assert_eq!(
+            app.input_targets(SessionKey::sftp(3)),
+            [SessionKey::sftp(3)]
+        );
         app.sessions.insert(db1, SessionState::Ended);
         assert_eq!(app.input_targets(dev), [dev]);
         app.sessions.insert(db1, SessionState::Alive);
@@ -643,7 +746,10 @@ mod tests {
         app.on_key(alt('j'));
         assert_eq!(active(&app), (0, 1));
         app.on_key(alt('K'));
-        assert_eq!((columns(&app), active(&app)), (names(&["db1", "dev"]), (1, 0)));
+        assert_eq!(
+            (columns(&app), active(&app)),
+            (names(&["db1", "dev"]), (1, 0))
+        );
         // Already alone in its column: nothing to do.
         app.on_key(alt('K'));
         assert_eq!(columns(&app), ["db1", "dev"]);
@@ -657,8 +763,13 @@ mod tests {
         app.on_key(ch('g'));
         app.on_key(ch('g'));
         app.on_key(alt('-'));
-        assert_eq!((columns(&app), active(&app)), (names(&["db1", "dev/web1"]), (1, 1)));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 1));
+        assert_eq!(
+            (columns(&app), active(&app)),
+            (names(&["db1", "dev/web1"]), (1, 1))
+        );
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.id == 1)
+        );
         // With no columns it opens the first one.
         let mut app = self::app();
         app.on_key(alt('-'));
@@ -670,7 +781,10 @@ mod tests {
         let mut app = app_with_two_columns();
         app.on_key(alt('J'));
         app.on_key(alt('w'));
-        assert_eq!((columns(&app), active(&app), app.focus), (names(&["db1"]), (0, 0), Focus::Terminal));
+        assert_eq!(
+            (columns(&app), active(&app), app.focus),
+            (names(&["db1"]), (0, 0), Focus::Terminal)
+        );
     }
 
     #[test]
@@ -706,7 +820,10 @@ mod tests {
     fn alt_w_closes_columns_but_keeps_sessions() {
         let mut app = app_with_two_columns();
         app.on_key(alt('w'));
-        assert_eq!((columns(&app), app.active_column, app.focus), (names(&["db1"]), 0, Focus::Terminal));
+        assert_eq!(
+            (columns(&app), app.active_column, app.focus),
+            (names(&["db1"]), 0, Focus::Terminal)
+        );
         assert!(app.sessions.contains_key(&SessionKey::ssh(3)));
         assert_eq!(app.request, None);
         app.on_key(alt('w'));
@@ -718,9 +835,15 @@ mod tests {
     fn zoom_and_move_columns() {
         let mut app = app_with_two_columns();
         app.on_key(alt('H'));
-        assert_eq!((columns(&app), app.active_column), (names(&["dev", "db1"]), 0));
+        assert_eq!(
+            (columns(&app), app.active_column),
+            (names(&["dev", "db1"]), 0)
+        );
         app.on_key(alt('L'));
-        assert_eq!((columns(&app), app.active_column), (names(&["db1", "dev"]), 1));
+        assert_eq!(
+            (columns(&app), app.active_column),
+            (names(&["db1", "dev"]), 1)
+        );
         app.on_key(alt('z'));
         assert!(app.zoomed);
         app.on_key(alt('h'));

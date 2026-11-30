@@ -19,7 +19,11 @@ pub struct Entry {
 
 impl App {
     pub(super) fn select(&mut self, index: usize) {
-        let selected = self.entries.len().checked_sub(1).map(|last| index.min(last));
+        let selected = self
+            .entries
+            .len()
+            .checked_sub(1)
+            .map(|last| index.min(last));
         if selected != self.table.selected() {
             self.detail_scroll = 0;
         }
@@ -36,7 +40,12 @@ impl App {
         let now = crate::db::now();
         order.sort_by(|&a, &b| self.sort.compare(&self.hosts[a], &self.hosts[b], now));
 
-        let mut search = Search { pattern, matcher: &mut self.matcher, buf: Vec::new(), indices: Vec::new() };
+        let mut search = Search {
+            pattern,
+            matcher: &mut self.matcher,
+            buf: Vec::new(),
+            indices: Vec::new(),
+        };
         let mut scored: Vec<(u32, Entry)> = order
             .into_iter()
             .filter(|&index| has_tags(&self.hosts[index], &tags))
@@ -63,7 +72,8 @@ impl App {
     }
 
     pub(super) fn scroll_detail(&mut self, delta: isize) {
-        self.detail_scroll = (self.detail_scroll as isize + delta).clamp(0, u16::MAX as isize) as u16;
+        self.detail_scroll =
+            (self.detail_scroll as isize + delta).clamp(0, u16::MAX as isize) as u16;
     }
 
     pub(super) fn page(&self) -> isize {
@@ -104,14 +114,24 @@ impl App {
 /// Splits a query into its `#tag` prefixes (lowercase, empty ones dropped)
 /// and the words to fuzzy search.
 fn parse_query(query: &str) -> (Vec<String>, String) {
-    let (tags, words): (Vec<&str>, Vec<&str>) = query.split_whitespace().partition(|w| w.starts_with('#'));
-    let tags = tags.iter().map(|t| t[1..].to_lowercase()).filter(|t| !t.is_empty()).collect();
+    let (tags, words): (Vec<&str>, Vec<&str>) =
+        query.split_whitespace().partition(|w| w.starts_with('#'));
+    let tags = tags
+        .iter()
+        .map(|t| t[1..].to_lowercase())
+        .filter(|t| !t.is_empty())
+        .collect();
     (tags, words.join(" "))
 }
 
 /// Whether `host` has, for each of `tags`, a tag starting with it.
 fn has_tags(host: &Host, tags: &[String]) -> bool {
-    tags.iter().all(|t| host.data.tags.iter().any(|ht| ht.to_lowercase().starts_with(t.as_str())))
+    tags.iter().all(|t| {
+        host.data
+            .tags
+            .iter()
+            .any(|ht| ht.to_lowercase().starts_with(t.as_str()))
+    })
 }
 
 /// Fuzzy search of the list, with its buffers reused between connections.
@@ -142,14 +162,21 @@ impl Search<'_> {
         ]
         .join(" ");
         self.indices.clear();
-        let score = self.pattern.indices(Utf32Str::new(&haystack, &mut self.buf), self.matcher, &mut self.indices)?;
+        let score = self.pattern.indices(
+            Utf32Str::new(&haystack, &mut self.buf),
+            self.matcher,
+            &mut self.indices,
+        )?;
         self.indices.sort_unstable();
         self.indices.dedup();
         let pos = self.indices.iter().map(|&i| i as usize);
         let entry = Entry {
             index,
             alias_hl: pos.clone().filter(|&i| i < alias_len).collect(),
-            name_hl: pos.filter(|&i| (name_start..name_end).contains(&i)).map(|i| i - name_start).collect(),
+            name_hl: pos
+                .filter(|&i| (name_start..name_end).contains(&i))
+                .map(|i| i - name_start)
+                .collect(),
         };
         Some((score, entry))
     }
@@ -165,7 +192,13 @@ mod tests {
 
     #[test]
     fn parse_query_splits_tags_and_words() {
-        assert_eq!(parse_query("#Prod web  # #db 1"), (vec!["prod".to_string(), "db".to_string()], "web 1".to_string()));
+        assert_eq!(
+            parse_query("#Prod web  # #db 1"),
+            (
+                vec!["prod".to_string(), "db".to_string()],
+                "web 1".to_string()
+            )
+        );
         assert_eq!(parse_query(""), (vec![], String::new()));
     }
 
@@ -209,7 +242,9 @@ mod tests {
         assert_eq!(app.query, "#prod ");
         assert_eq!(app.request, None);
         app.on_key(ch(' '));
-        assert!(matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.data.alias == "db1"));
+        assert!(
+            matches!(&app.request, Some(Request::OpenSession(h, SessionKind::Ssh)) if h.data.alias == "db1")
+        );
         assert_eq!(app.focus, Focus::Terminal);
     }
 }

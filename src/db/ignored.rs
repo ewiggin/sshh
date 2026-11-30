@@ -39,11 +39,18 @@ impl Db {
 
     /// Ignored destinations with the date they were ignored, by hostname.
     pub fn list_ignored(&self) -> Result<Vec<(Endpoint, i64)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT user, hostname, port, created_at FROM ignored ORDER BY hostname, user, port")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT user, hostname, port, created_at FROM ignored ORDER BY hostname, user, port",
+        )?;
         let rows = stmt.query_map([], |r| {
-            Ok((Endpoint { user: r.get(0)?, hostname: r.get(1)?, port: r.get(2)? }, r.get(3)?))
+            Ok((
+                Endpoint {
+                    user: r.get(0)?,
+                    hostname: r.get(1)?,
+                    port: r.get(2)?,
+                },
+                r.get(3)?,
+            ))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -67,17 +74,35 @@ mod tests {
     #[test]
     fn ignored_destinations() {
         let mut db = Db::open_in_memory().unwrap();
-        let target = Endpoint { user: "root".into(), hostname: "10.0.0.1".into(), port: 22 };
+        let target = Endpoint {
+            user: "root".into(),
+            hostname: "10.0.0.1".into(),
+            port: 22,
+        };
         assert!(!db.is_ignored(&target).unwrap());
         assert!(db.ignore(&target).unwrap());
         assert!(!db.ignore(&target).unwrap());
         assert!(db.is_ignored(&target).unwrap());
         // The hostname is compared without case; user and port must match.
-        assert!(db.is_ignored(&Endpoint { hostname: "10.0.0.1".into(), ..target.clone() }).unwrap());
-        let other_port = Endpoint { port: 2222, ..target.clone() };
+        assert!(
+            db.is_ignored(&Endpoint {
+                hostname: "10.0.0.1".into(),
+                ..target.clone()
+            })
+            .unwrap()
+        );
+        let other_port = Endpoint {
+            port: 2222,
+            ..target.clone()
+        };
         assert!(!db.is_ignored(&other_port).unwrap());
         db.ignore(&other_port).unwrap();
-        let listed: Vec<String> = db.list_ignored().unwrap().iter().map(|(e, _)| e.to_string()).collect();
+        let listed: Vec<String> = db
+            .list_ignored()
+            .unwrap()
+            .iter()
+            .map(|(e, _)| e.to_string())
+            .collect();
         assert_eq!(listed, ["root@10.0.0.1:22", "root@10.0.0.1:2222"]);
         // Saving the destination takes it out of the list.
         db.insert_host(&sample("db1")).unwrap();
@@ -91,7 +116,19 @@ mod tests {
     #[test]
     fn ignored_case_insensitive_hostname() {
         let db = Db::open_in_memory().unwrap();
-        db.ignore(&Endpoint { user: "u".into(), hostname: "Web.Example.com".into(), port: 22 }).unwrap();
-        assert!(db.is_ignored(&Endpoint { user: "u".into(), hostname: "web.example.com".into(), port: 22 }).unwrap());
+        db.ignore(&Endpoint {
+            user: "u".into(),
+            hostname: "Web.Example.com".into(),
+            port: 22,
+        })
+        .unwrap();
+        assert!(
+            db.is_ignored(&Endpoint {
+                user: "u".into(),
+                hostname: "web.example.com".into(),
+                port: 22
+            })
+            .unwrap()
+        );
     }
 }
