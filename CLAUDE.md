@@ -48,7 +48,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
   below, limited by `stacked_capacity`); `App::stacked` = panes drawn one under the other (portrait
   or columns narrower than `MIN_COLUMN_WIDTH`), Alt-j/k then walk them all (`focus_stacked`). Requests that target a session carry
   its id (`Input`, `Paste`, `Scroll`); the loop resizes each session to its `App::pane_areas` rect.
-  `app/` = state + events (testable without a terminal; `app/types.rs` = `SessionKey`, `Request`…); side effects (DB, clipboard, $EDITOR,
+  `app/` = state + events (testable without a terminal): `App` in `app/mod.rs`, one submodule per area (`list`, `panes`, `keys`, `mouse`, `actions`, `tabs`/`tags`/`layouts`…) adding its own `impl App`, `app/types.rs` = `SessionKey`, `Request`…, test helpers in `app/test_support.rs`; side effects (DB, clipboard, $EDITOR,
   sessions) are requested through `App::request` and run by `tui/mod.rs`, which owns the sessions and
   publishes their state in `App::sessions`. `session.rs` = ssh in a PTY (portable-pty) + vt100
   parser, rendered with tui-term; `key_bytes` encodes keys as xterm does. `Responder` (vt100

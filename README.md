@@ -816,7 +816,7 @@ tmux capture-pane -p -t t
 | `src/include.rs` | generated ssh_config file (`~/.ssh/config.d/sshh.conf`) |
 | `src/cli.rs` | subcommands (`ls`, `add`, `rm`, `history`, `export`, `import`, `import-ssh-config`, `ssh-config`, `themes`, `ignore`) |
 | `src/theme.rs` | color themes: loading, config file and palette applied after drawing (`themes/` = built-in ones) |
-| `src/tui/app/` | TUI state and event handling (no terminal; testable); `types.rs`: sessions, requests |
+| `src/tui/app/` | TUI state and event handling (no terminal; testable), one file per area: list, panes, keys, mouse… |
 | `src/tui/form.rs` | add/edit form and wizard |
 | `src/tui/ui.rs` | rendering |
 | `src/tui/session.rs` | embedded sessions: ssh in a pseudo terminal + VT100 emulator, key encoding |

@@ -2,38 +2,12 @@
 //!
 //! Side-effecting operations (database, clipboard, $EDITOR, ssh sessions)
 //! don't happen here: they are left in `request` and run by the main loop.
-
-// TODO(refactor): this file mixes state, key/mouse handling, pane layout, the
-// side tabs and ~1300 lines of tests. Split it into a `src/tui/app/` module
-// (child modules can add `impl App` blocks and still see its private fields):
-//
-//   app/mod.rs      App struct, new(), accessors, Focus/Status/Mode/Entry/Outcome,
-//                   set_hosts/on_saved/info/error/alive_sessions
-//   app/types.rs    External, SessionKind, SessionKey, SessionState, Request, Pane
-//   app/help.rs     HELP table, HelpState, on_help_key
-//   app/sort.rs     SortOrder, frecency, set_sort
-//   app/themes.rs   ThemePicker, open/close_themes, picker keys (from on_key)
-//   app/list.rs     filtering and the connection list: select, refilter,
-//                   query_changed, move_by, page, scroll_detail, on_search_key
-//   app/tabs.rs     ListTab, select_side/move_side_by/set_tab/switch_tab, on_side_key
-//   app/tags.rs     TagEntry, refresh_tags, select_tag, apply_tag, open_tag
-//   app/layouts.rs  MAX_LAYOUT_NAME, layouts tab, place/restore layout,
-//                   pane_layout, LayoutName prompt keys (from on_key)
-//   app/panes.rs    column/pane geometry and management: MIN_* / MAX_COLUMNS,
-//                   focus_*, remove_*, capacity checks, open_in_column, grid,
-//                   stack/unstack, switch_session, input_targets
-//   app/actions.rs  connection actions: connect/run/close/edit selected,
-//                   close_all, open_form, quit, confirm dialogs (from on_key)
-//   app/keys.rs     on_key dispatch, on_normal_key, on_alt_key, on_terminal_key,
-//                   on_detail_key, on_paste, double_key, cycle_focus
-//   app/mouse.rs    DOUBLE_CLICK, MouseSelection, on_mouse, on_selection_mouse, click_row
-//   tests           one `mod tests` per new module, next to its code; shared
-//                   helpers (host(), app(), key(), ch(), alt()...) in a
-//                   #[cfg(test)] app/test_support.rs
-//
-// Every `TODO(refactor)` below marks where a block starts; `grep -rn
-// 'TODO(refactor)' src/tui/app/` lists them. Move one module per commit,
-// with `cargo test` and `cargo clippy --all-targets` green after each.
+//!
+//! `App` and its state live here; each submodule adds an `impl App` block for
+//! one area: `list` (filtering, search box), `sort`, `tabs` / `tags` /
+//! `layouts` (the list pane's tabs), `panes` (terminal columns), `actions`
+//! (connection actions, form, confirmations), `keys` (keyboard dispatch),
+//! `mouse`, `help` and `themes`. `types` holds what the main loop shares.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -62,7 +36,6 @@ mod test_support;
 mod themes;
 mod types;
 
-
 pub use help::{HELP, HelpState};
 pub use list::Entry;
 pub use mouse::MouseSelection;
@@ -86,7 +59,6 @@ pub struct Status {
     pub error: bool,
 }
 
-// TODO(refactor): Mode stays in app/mod.rs; its per-mode key handling moves out of on_key (see there).
 pub enum Mode {
     Normal,
     Search,
@@ -113,7 +85,6 @@ pub enum Focus {
     Terminal,
 }
 
-// TODO(refactor): App, new() and the accessors below stay in app/mod.rs.
 pub struct App {
     pub hosts: Vec<Host>,
     pub entries: Vec<Entry>,
@@ -261,7 +232,6 @@ impl App {
         self.columns.get(self.active_column)?.get(self.active_row).copied()
     }
 
-    // TODO(refactor): set_hosts, on_saved, info, error, alive_sessions stay in app/mod.rs.
     fn alive_sessions(&self) -> usize {
         self.sessions.values().filter(|s| **s == SessionState::Alive).count()
     }
@@ -310,7 +280,6 @@ impl App {
     }
 }
 
-// TODO(refactor): split these tests next to the code they test (one `mod tests` per new module); helpers used by more than one module go to app/test_support.rs (host, app, key, ch, ctrl, alt, type_query, aliases, app_with_sessions, app_with_two_columns, names and columns are already there).
 #[cfg(test)]
 mod tests {
     use super::*;
