@@ -9,6 +9,8 @@ All notable changes to sshh, newest first. Versions match the git tags `vX.Y.Z`.
   are), and the order chosen with `o` is remembered (`sort` in `~/.config/sshh/config.toml`).
   While searching, the best match still comes first. Pins travel in `sshh export`/`import`
   ([#22](https://github.com/ewiggin/sshh/issues/22)).
+- **Close everything.** `X` closes every session and pane at once (asking first if a session is
+  alive) ([#34](https://github.com/ewiggin/sshh/issues/34)).
 
 ## 0.9.4 — 2026-10-20
 
