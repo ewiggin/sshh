@@ -2,6 +2,7 @@
 //! opening sessions in them, stacking, zoom and broadcast.
 
 use super::{App, Focus, Mode, Pane, Request, SessionKey, SessionKind, SessionState};
+use crate::keys::Action;
 use crate::model::Host;
 
 /// Narrowest terminal column allowed when splitting.
@@ -480,7 +481,10 @@ impl App {
             self.error("Broadcast needs an open pane");
         } else {
             self.broadcast = true;
-            self.info("Broadcast on: keys go to every visible pane (Alt-a stops it)");
+            let stop = self.keymap.first(Action::Broadcast);
+            self.info(format!(
+                "Broadcast on: keys go to every visible pane ({stop} stops it)"
+            ));
         }
     }
 

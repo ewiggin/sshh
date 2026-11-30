@@ -6,12 +6,16 @@ use ratatui::style::{Color, Stylize};
 use ratatui::text::{Line, Span};
 
 use super::{ACCENT, BROADCAST};
-use crate::tui::app::{App, Focus, ListTab, Mode, SessionState};
+use crate::keys::Action;
+use crate::tui::app::{App, Focus, ListTab, Mode, SessionState, key_label};
 
 pub(super) fn draw_footer(frame: &mut Frame, app: &App, mut area: Rect) {
     if app.broadcast {
         // Always visible, even over a status message.
-        let badge = " BROADCAST · Alt-a stops ";
+        let badge = format!(
+            " BROADCAST · {} stops ",
+            app.keymap.first(Action::Broadcast)
+        );
         let [left, rest] = Layout::horizontal([
             Constraint::Length(badge.chars().count() as u16),
             Constraint::Fill(1),
@@ -118,7 +122,12 @@ pub(super) fn draw_footer(frame: &mut Frame, app: &App, mut area: Rect) {
     };
     let mut spans: Vec<Span> = keys
         .iter()
-        .flat_map(|(k, desc)| [format!(" {k} ").fg(ACCENT).bold(), format!("{desc} ").dim()])
+        .flat_map(|(k, desc)| {
+            [
+                format!(" {} ", key_label(&app.keymap, k)).fg(ACCENT).bold(),
+                format!("{desc} ").dim(),
+            ]
+        })
         .collect();
     if let Some(c) = app.pending {
         spans.insert(0, format!(" {c}… ").fg(Color::Yellow).bold());

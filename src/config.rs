@@ -5,8 +5,12 @@
 use std::fs;
 use std::path::PathBuf;
 
+use std::collections::BTreeMap;
+
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
+
+use crate::keys::KeyList;
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct Config {
@@ -18,6 +22,9 @@ pub struct Config {
     pub restore_panes: bool,
     /// Order of the list: `frecency`, `recent`, `most-used` or `alphabetical`.
     pub sort: Option<String>,
+    /// Pane shortcuts by action name (see `keys`).
+    #[serde(default)]
+    pub keys: BTreeMap<String, KeyList>,
 }
 
 /// `$XDG_CONFIG_HOME/sshh`.
@@ -111,7 +118,7 @@ mod tests {
             Config {
                 theme: Some("monokai".into()),
                 restore_panes: true,
-                sort: None
+                ..Config::default()
             }
         );
         // Unknown keys are allowed (for settings of newer versions).

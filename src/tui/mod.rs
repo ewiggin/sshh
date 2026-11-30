@@ -23,7 +23,7 @@ use ratatui::text::Line;
 
 use crate::db::{self, Db};
 use crate::model::{Host, HostData};
-use crate::{config, connect, include, theme};
+use crate::{config, connect, include, keys, theme};
 use app::{
     App, External, Focus, Mode, Outcome, Request, SessionKey, SessionKind, SessionState, SortOrder,
 };
@@ -61,6 +61,11 @@ pub fn run() -> Result<()> {
                 ));
             }
         }
+    }
+    let (keymap, warnings) = keys::Keymap::from_config(&config.keys);
+    app.keymap = keymap;
+    if !warnings.is_empty() {
+        app.error(warnings.join("; "));
     }
     // Opened after the first draw, when the screen size is known.
     let startup = db.startup_layout(restore_panes).unwrap_or_else(|e| {

@@ -12,8 +12,11 @@ use tui_term::widget::{Cursor, PseudoTerminal};
 
 use super::detail::history_lines;
 use super::{ACCENT, BROADCAST, CONNECTED, block, pane_focused};
+use crate::keys::{Action, Keymap};
 use crate::model::Host;
-use crate::tui::app::{App, Focus, MIN_COLUMN_WIDTH, Pane, SessionKey, SessionKind, SessionState};
+use crate::tui::app::{
+    App, Focus, MIN_COLUMN_WIDTH, Pane, SessionKey, SessionKind, SessionState, key_label,
+};
 use crate::tui::session::Session;
 
 /// Right side: the terminal columns, or an overview of the selected
@@ -77,7 +80,7 @@ fn draw_overview(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(block, area);
 
     let (body, history) = match host {
-        Some(host) => (overview_lines(host), history_lines(app)),
+        Some(host) => (overview_lines(host, &app.keymap), history_lines(app)),
         None if app.hosts.is_empty() => (
             vec![
                 Line::from("No saved connections.".bold()),
@@ -244,7 +247,10 @@ pub(super) fn draw_pane(
         title.push_str(&format!(" · scrolled back {}", screen.scrollback()));
     }
     if app.zoomed {
-        title.push_str(" · full screen (Alt-f)");
+        title.push_str(&format!(
+            " · full screen ({})",
+            app.keymap.first(Action::Zoom)
+        ));
     }
     // Broadcast: mark every pane that gets what is typed in the active one.
     let receiving = app.broadcast
@@ -314,8 +320,8 @@ pub(super) fn draw_pane(
     }
 }
 
-fn overview_lines(host: &Host) -> Vec<Line<'static>> {
-    let key = |k: &'static str, desc: &'static str| {
+fn overview_lines(host: &Host, keymap: &Keymap) -> Vec<Line<'static>> {
+    let key = |k: &str, desc: &'static str| {
         Line::from(vec![format!("{k:<7}").fg(ACCENT).bold(), desc.into()])
     };
     vec![
@@ -326,7 +332,7 @@ fn overview_lines(host: &Host) -> Vec<Line<'static>> {
         ]),
         Line::default(),
         key("Space", "open a session here"),
-        key("Alt-v", "open it in a new column"),
+        key(&key_label(keymap, "Alt-v"), "open it in a new column"),
         key("f", "full-screen ssh"),
         key("s", "sftp in a new column"),
         key("c", "install your public key (ssh-copy-id)"),

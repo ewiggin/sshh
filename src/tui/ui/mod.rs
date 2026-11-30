@@ -17,7 +17,7 @@ use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::Span;
 use ratatui::widgets::{Block, BorderType};
 
-use super::app::{App, Focus, Mode, SessionKey, SessionState};
+use super::app::{App, Focus, Mode, SessionKey, SessionState, help_lines};
 use super::session::Session;
 use detail::draw_detail;
 use dialogs::{draw_confirm, draw_help, draw_layout_name, draw_themes};
@@ -114,7 +114,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, sessions: &HashMap<SessionKey, Ses
     }
     draw_footer(frame, app, footer);
     match &mut app.mode {
-        Mode::Help(help) => draw_help(frame, help),
+        Mode::Help(help) => draw_help(frame, help, &help_lines(&app.keymap)),
         Mode::Form(form) => form.render(frame),
         Mode::ConfirmDelete { alias } => draw_confirm(
             frame,

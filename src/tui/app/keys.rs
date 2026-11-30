@@ -6,65 +6,58 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::layouts::MAX_LAYOUT_NAME;
 use super::{App, External, Focus, HelpState, ListTab, Mode, Request, SessionKind, SessionState};
+use crate::keys::Action;
 use crate::tui::form::{self, FormKind};
 
 impl App {
-    /// Alt shortcuts: panes, focus and sessions, from anywhere.
+    /// Pane shortcuts (`keys::Keymap`, Alt keys by default), from anywhere;
+    /// returns false if `key` isn't one of them.
     fn on_alt_key(&mut self, key: KeyEvent) -> bool {
-        if !key.modifiers.contains(KeyModifiers::ALT) {
+        let Some(action) = self.keymap.action(key) else {
             return false;
-        }
+        };
         let in_terminal = self.focus == Focus::Terminal;
+        let stacked = in_terminal && self.stacked;
         let (column, row) = (self.active_column, self.active_row);
-        match key.code {
-            // Panes one under the other: j/k (and l) go through all of them,
-            // h back to the list.
-            KeyCode::Char('j' | 'l') | KeyCode::Down | KeyCode::Right
-                if in_terminal && self.stacked =>
-            {
-                self.focus_stacked(true);
-            }
-            KeyCode::Char('k') | KeyCode::Up if in_terminal && self.stacked => {
-                self.focus_stacked(false)
-            }
-            KeyCode::Char('h') | KeyCode::Left if in_terminal && self.stacked => self.focus_list(),
+        match action {
+            // Panes one under the other: down/right (and up) go through all of
+            // them, left back to the list.
+            Action::FocusDown | Action::FocusRight if stacked => self.focus_stacked(true),
+            Action::FocusUp if stacked => self.focus_stacked(false),
             // Focus, like vim; the list is the leftmost column.
-            KeyCode::Char('h') | KeyCode::Left if in_terminal && column > 0 => {
+            Action::FocusLeft if in_terminal && !stacked && column > 0 => {
                 self.focus_pane(column - 1, row);
             }
-            KeyCode::Char('h') | KeyCode::Left => self.focus_list(),
-            KeyCode::Char('l') | KeyCode::Right if in_terminal => self.focus_pane(column + 1, row),
-            KeyCode::Char('l') | KeyCode::Right => self.focus_pane(0, row),
-            KeyCode::Char('j') | KeyCode::Down if in_terminal => self.focus_pane(column, row + 1),
-            KeyCode::Char('k') | KeyCode::Up if in_terminal => {
-                self.focus_pane(column, row.saturating_sub(1));
-            }
+            Action::FocusLeft => self.focus_list(),
+            Action::FocusRight if in_terminal => self.focus_pane(column + 1, row),
+            Action::FocusRight => self.focus_pane(0, row),
+            Action::FocusDown if in_terminal => self.focus_pane(column, row + 1),
+            Action::FocusUp if in_terminal => self.focus_pane(column, row.saturating_sub(1)),
             // In the list: the next / previous connection with a session.
-            KeyCode::Char('j') | KeyCode::Down => self.switch_session(true),
-            KeyCode::Char('k') | KeyCode::Up => self.switch_session(false),
-            KeyCode::Char(c @ '1'..='9') => self.focus_column(usize::from(c as u8 - b'1')),
+            Action::FocusDown => self.switch_session(true),
+            Action::FocusUp => self.switch_session(false),
+            Action::Column(n) => self.focus_column(usize::from(n.saturating_sub(1))),
             // The session shown in the active pane.
-            KeyCode::Char('n') => self.cycle_column_session(true),
-            KeyCode::Char('p') => self.cycle_column_session(false),
+            Action::NextSession => self.cycle_column_session(true),
+            Action::PrevSession => self.cycle_column_session(false),
             // In the Tags tab: every connection of the tag, in panes.
-            KeyCode::Char('v') if !in_terminal && self.tab == ListTab::Tags => self.open_tag(),
+            Action::NewColumn if !in_terminal && self.tab == ListTab::Tags => self.open_tag(),
             // Splits: a column on the right, or a pane below the last column.
-            KeyCode::Char('v') => self.open_in_column(SessionKind::Ssh, true),
-            KeyCode::Char('-') => self.open_below(),
+            Action::NewColumn => self.open_in_column(SessionKind::Ssh, true),
+            Action::NewPaneBelow => self.open_below(),
             // History mode for the active pane's session.
-            KeyCode::Char('s') => self.start_history(),
-            KeyCode::Char('w') => self.close_pane(),
+            Action::History => self.start_history(),
+            Action::ClosePane => self.close_pane(),
             // Full screen for the active pane, inside sshh.
-            KeyCode::Char('f' | 'z') => self.toggle_zoom(),
+            Action::Zoom => self.toggle_zoom(),
             // Broadcast: what is typed in a pane goes to every visible one.
-            KeyCode::Char('a') => self.toggle_broadcast(),
-            // With Shift, move: H/L the column, J stacks the pane, K unstacks it.
-            KeyCode::Char('H') if in_terminal => self.move_column(false),
-            KeyCode::Char('L') if in_terminal => self.move_column(true),
-            KeyCode::Char('J') if in_terminal => self.stack_pane(),
-            KeyCode::Char('K') if in_terminal => self.unstack_pane(),
-            KeyCode::Char('H' | 'L' | 'J' | 'K') => {}
-            _ => return false,
+            Action::Broadcast => self.toggle_broadcast(),
+            // Move: the column, or stack / unstack the pane.
+            Action::MoveColumnLeft if in_terminal => self.move_column(false),
+            Action::MoveColumnRight if in_terminal => self.move_column(true),
+            Action::Stack if in_terminal => self.stack_pane(),
+            Action::Unstack if in_terminal => self.unstack_pane(),
+            Action::MoveColumnLeft | Action::MoveColumnRight | Action::Stack | Action::Unstack => {}
         }
         true
     }
@@ -414,5 +407,34 @@ mod tests {
         assert_eq!(app.focus, Focus::List);
         app.on_key(ch('j'));
         assert_eq!((app.detail_scroll, app.table.selected()), (0, Some(1)));
+    }
+
+    #[test]
+    fn remapped_pane_keys() {
+        use crate::keys::{KeyList, Keymap};
+        use crate::tui::app::{help_lines, key_label};
+        let config = [("zoom".to_string(), KeyList::One("ctrl-alt-z".into()))]
+            .into_iter()
+            .collect();
+        let mut app = app_with_two_columns();
+        app.keymap = Keymap::from_config(&config).0;
+        app.focus_pane(0, 0);
+        // The old key is free: it goes to the session.
+        app.on_key(alt('f'));
+        assert!(!app.zoomed);
+        assert!(matches!(app.request.take(), Some(Request::Input(..))));
+        app.on_key(KeyEvent::new(
+            KeyCode::Char('z'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        ));
+        assert!(app.zoomed);
+        // The help and the footer show the new key.
+        assert_eq!(key_label(&app.keymap, "Alt-f / Alt-z"), "Ctrl-Alt-z");
+        assert_eq!(key_label(&app.keymap, "Alt-hjkl"), "Alt-hjkl");
+        assert!(
+            help_lines(&app.keymap)
+                .iter()
+                .any(|(k, _)| k == "Ctrl-Alt-z")
+        );
     }
 }

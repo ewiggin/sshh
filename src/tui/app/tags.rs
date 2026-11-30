@@ -2,6 +2,7 @@
 //! opening its connections in panes.
 
 use super::{App, Focus, ListTab, Mode, SessionKey};
+use crate::keys::Action;
 
 /// A tag and how many connections have it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,8 +82,9 @@ impl App {
                 "'#{tag}' has {total} connections: only {shown} fit in the panes"
             ));
         } else {
+            let broadcast = self.keymap.first(Action::Broadcast);
             self.info(format!(
-                "'#{tag}': {total} connection(s) open (Alt-a types in all of them)"
+                "'#{tag}': {total} connection(s) open ({broadcast} types in all of them)"
             ));
         }
     }

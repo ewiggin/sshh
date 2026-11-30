@@ -68,7 +68,7 @@ pub(super) fn draw_layout_name(frame: &mut Frame, name: &str, rename: bool) {
 }
 
 /// The help, scrollable, with the matches of its search highlighted.
-pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState) {
+pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState, help_lines: &[(String, &str)]) {
     let area = centered(
         frame.area(),
         74,
@@ -77,14 +77,15 @@ pub(super) fn draw_help(frame: &mut Frame, help: &mut HelpState) {
     help.height = usize::from(area.height.saturating_sub(2));
     help.clamp_scroll();
     let current = help.current_line();
-    let lines: Vec<Line> = HELP
+    let lines: Vec<Line> = help_lines
         .iter()
         .enumerate()
         .skip(help.scroll)
         .take(help.height)
         .map(|(i, (k, desc))| {
             let (key_hl, desc_hl) = help.highlights(i);
-            let key = format!("{k:<17}");
+            // At least one space: remapped keys can be longer than the column.
+            let key = format!("{k:<16} ");
             let mut spans = vec![Span::raw(" ")];
             // The key keeps its color; the matched chars take the match color.
             let base = Style::new().fg(ACCENT).bold();

@@ -18,6 +18,7 @@ use ratatui::widgets::TableState;
 
 use super::form::Form;
 use crate::db::{HistoryEntry, Layout};
+use crate::keys::Keymap;
 use crate::model::Host;
 use crate::theme::Theme;
 
@@ -36,7 +37,7 @@ mod test_support;
 mod themes;
 mod types;
 
-pub use help::{HELP, HelpState};
+pub use help::{HELP, HelpState, help_lines, key_label};
 pub use list::Entry;
 pub use mouse::MouseSelection;
 pub use panes::MIN_COLUMN_WIDTH;
@@ -163,6 +164,8 @@ pub struct App {
     pub stacked: bool,
     /// Colors applied after drawing (loaded by the main loop).
     pub theme: Theme,
+    /// Pane shortcuts (loaded by the main loop from config.toml).
+    pub keymap: Keymap,
     matcher: Matcher,
     last_click: Option<(usize, Instant)>,
 }
@@ -207,6 +210,7 @@ impl App {
             portrait: false,
             stacked: false,
             theme: Theme::terminal(),
+            keymap: Keymap::default(),
             pane_areas: Vec::new(),
             matcher: Matcher::new(Config::DEFAULT),
             last_click: None,

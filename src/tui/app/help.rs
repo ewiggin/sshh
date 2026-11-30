@@ -6,6 +6,7 @@ use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, Mode};
+use crate::keys::{Action, Keymap};
 
 /// Lines of the help (`?`): key and description; empty ones separate groups.
 pub const HELP: &[(&str, &str)] = &[
@@ -80,6 +81,50 @@ pub const HELP: &[(&str, &str)] = &[
     ("Wheel", "move · scroll details or session history"),
 ];
 
+/// The label of `default` (a key column of the help or the footer) with the
+/// effective keys: unchanged while those actions keep their default keys.
+pub fn key_label(keymap: &Keymap, default: &str) -> String {
+    use Action::*;
+    let focus = [FocusLeft, FocusDown, FocusUp, FocusRight];
+    let actions: &[Action] = match default {
+        "Alt-v" => &[NewColumn],
+        "Alt--" => &[NewPaneBelow],
+        "Alt-v/-" => &[NewColumn, NewPaneBelow],
+        "Alt-h/j/k/l" | "Alt-hjkl" => &focus,
+        "Alt-l" => &[FocusRight],
+        "Alt-J" => &[Stack],
+        "Alt-K" => &[Unstack],
+        "Alt-J/K" => &[Stack, Unstack],
+        "Alt-H / Alt-L" => &[MoveColumnLeft, MoveColumnRight],
+        "Alt-n / Alt-p" | "Alt-n/p" => &[NextSession, PrevSession],
+        "Alt-w" => &[ClosePane],
+        "Alt-f / Alt-z" | "Alt-f" => &[Zoom],
+        "Alt-s" => &[History],
+        "Alt-a" => &[Broadcast],
+        "Alt-1 … Alt-9" => {
+            if (1..=9).all(|n| keymap.is_default(Column(n))) {
+                return default.to_string();
+            }
+            return format!("{} … {}", keymap.first(Column(1)), keymap.first(Column(9)));
+        }
+        "Alt-v (on a tag)" if !keymap.is_default(NewColumn) => {
+            return format!("{} (on a tag)", keymap.first(NewColumn));
+        }
+        "Esc Alt-h" if !keymap.is_default(FocusLeft) => {
+            return format!("Esc {}", keymap.first(FocusLeft));
+        }
+        _ => return default.to_string(),
+    };
+    keymap.label(actions, default)
+}
+
+/// The help with the effective keys.
+pub fn help_lines(keymap: &Keymap) -> Vec<(String, &'static str)> {
+    HELP.iter()
+        .map(|(key, desc)| (key_label(keymap, key), *desc))
+        .collect()
+}
+
 /// The help: its scroll and its search (`/`, less style: every line stays,
 /// the matches are highlighted and `n`/`N` go through them).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -130,7 +175,7 @@ impl HelpState {
 
     /// Fuzzy search, like the connection list, over each line's key and
     /// description; the current match is the first one from the top of the view.
-    fn search(&mut self, matcher: &mut Matcher) {
+    fn search(&mut self, lines: &[(String, &str)], matcher: &mut Matcher) {
         self.matches.clear();
         self.current = None;
         if self.query.trim().is_empty() {
@@ -139,7 +184,7 @@ impl HelpState {
         let pattern = Pattern::parse(&self.query, CaseMatching::Smart, Normalization::Smart);
         let mut buf = Vec::new();
         let mut indices = Vec::new();
-        for (line, (key, desc)) in HELP.iter().enumerate() {
+        for (line, (key, desc)) in lines.iter().enumerate() {
             if key.is_empty() && desc.is_empty() {
                 continue;
             }
@@ -201,6 +246,7 @@ impl HelpState {
 impl App {
     /// Keys in the help: scroll, search (`/`, `n`/`N`) and close.
     pub(super) fn on_help_key(&mut self, key: KeyEvent, ctrl: bool) {
+        let lines = help_lines(&self.keymap);
         let Mode::Help(help) = &mut self.mode else {
             return;
         };
@@ -209,16 +255,16 @@ impl App {
                 KeyCode::Esc => {
                     help.typing = false;
                     help.query.clear();
-                    help.search(&mut self.matcher);
+                    help.search(&lines, &mut self.matcher);
                 }
                 KeyCode::Enter => help.typing = false,
                 KeyCode::Backspace => {
                     help.query.pop();
-                    help.search(&mut self.matcher);
+                    help.search(&lines, &mut self.matcher);
                 }
                 KeyCode::Char(c) if !ctrl && !key.modifiers.contains(KeyModifiers::ALT) => {
                     help.query.push(c);
-                    help.search(&mut self.matcher);
+                    help.search(&lines, &mut self.matcher);
                 }
                 _ => {}
             }
@@ -229,13 +275,13 @@ impl App {
         match key.code {
             KeyCode::Esc if !help.query.is_empty() => {
                 help.query.clear();
-                help.search(&mut self.matcher);
+                help.search(&lines, &mut self.matcher);
             }
             KeyCode::Esc | KeyCode::Char('q' | '?') => self.mode = Mode::Normal,
             KeyCode::Char('/') => {
                 help.typing = true;
                 help.query.clear();
-                help.search(&mut self.matcher);
+                help.search(&lines, &mut self.matcher);
             }
             KeyCode::Char('n') if !ctrl => help.next_match(true),
             KeyCode::Char('N') => help.next_match(false),
