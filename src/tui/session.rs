@@ -1,6 +1,14 @@
 //! Embedded ssh sessions: the system `ssh` running inside a pseudo terminal,
 //! with its output fed into a VT100 emulator that the TUI renders.
 
+// TODO(refactor): split into a `src/tui/session/` module:
+//   session/mod.rs        Session (spawn, PTY I/O, resize, exit, Drop)
+//   session/copy_mode.rs  CopyMode, CopyAction and the history-mode methods
+//                         (start/exit_copy_mode, show_line, copy_key, text_between)
+//   session/responder.rs  Responder + csi_reply (answers to terminal queries)
+//   session/encode.rs     key_bytes, control_byte, mouse_bytes (xterm encodings)
+// with each module's tests moved next to it.
+
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};

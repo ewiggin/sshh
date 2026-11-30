@@ -1,5 +1,14 @@
 //! SQLite storage.
 
+// TODO(refactor): split into a `src/db/` module:
+//   db/mod.rs        Db (open/init/default_path), now(), shared row helpers
+//   db/migrations.rs MIGRATIONS + migrate
+//   db/hosts.rs      host CRUD, find_*, pinning, tags, import_hosts (+ OnConflict/ImportReport)
+//   db/ignored.rs    ignore/unignore/is_ignored/list_ignored, unignore_saved
+//   db/history.rs    record_connection, history, HistoryEntry
+//   db/layouts.rs    Layout, LAST_PANES, save/rename/delete/list/default layouts
+// with each module's tests moved next to it.
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

@@ -3,6 +3,38 @@
 //! Side-effecting operations (database, clipboard, $EDITOR, ssh sessions)
 //! don't happen here: they are left in `request` and run by the main loop.
 
+// TODO(refactor): this file mixes state, key/mouse handling, pane layout, the
+// side tabs and ~1300 lines of tests. Split it into a `src/tui/app/` module
+// (child modules can add `impl App` blocks and still see its private fields):
+//
+//   app/mod.rs      App struct, new(), accessors, Focus/Status/Mode/Entry/Outcome,
+//                   set_hosts/on_saved/info/error/alive_sessions
+//   app/types.rs    External, SessionKind, SessionKey, SessionState, Request, Pane
+//   app/help.rs     HELP table, HelpState, on_help_key
+//   app/sort.rs     SortOrder, frecency, set_sort
+//   app/themes.rs   ThemePicker, open/close_themes, picker keys (from on_key)
+//   app/list.rs     filtering and the connection list: select, refilter,
+//                   query_changed, move_by, page, scroll_detail, on_search_key
+//   app/tabs.rs     ListTab, select_side/move_side_by/set_tab/switch_tab, on_side_key
+//   app/tags.rs     TagEntry, refresh_tags, select_tag, apply_tag, open_tag
+//   app/layouts.rs  MAX_LAYOUT_NAME, layouts tab, place/restore layout,
+//                   pane_layout, LayoutName prompt keys (from on_key)
+//   app/panes.rs    column/pane geometry and management: MIN_* / MAX_COLUMNS,
+//                   focus_*, remove_*, capacity checks, open_in_column, grid,
+//                   stack/unstack, switch_session, input_targets
+//   app/actions.rs  connection actions: connect/run/close/edit selected,
+//                   close_all, open_form, quit, confirm dialogs (from on_key)
+//   app/keys.rs     on_key dispatch, on_normal_key, on_alt_key, on_terminal_key,
+//                   on_detail_key, on_paste, double_key, cycle_focus
+//   app/mouse.rs    DOUBLE_CLICK, MouseSelection, on_mouse, on_selection_mouse, click_row
+//   tests           one `mod tests` per new module, next to its code; shared
+//                   helpers (host(), app(), key(), ch(), alt()...) in a
+//                   #[cfg(test)] app/test_support.rs
+//
+// Every `TODO(refactor)` below marks where a block starts; `grep -n
+// 'TODO(refactor)' src/tui/app.rs` lists them. Move one module per commit,
+// with `cargo test` and `cargo clippy --all-targets` green after each.
+
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -19,6 +51,7 @@ use crate::db::{HistoryEntry, Layout};
 use crate::model::{Host, HostData};
 use crate::theme::Theme;
 
+// TODO(refactor): move to app/help.rs (with HelpState and on_help_key).
 /// Lines of the help (`?`): key and description; empty ones separate groups.
 pub const HELP: &[(&str, &str)] = &[
     ("Space", "show the connection in the active pane"),
@@ -68,13 +101,16 @@ pub const HELP: &[(&str, &str)] = &[
     ("Wheel", "move · scroll details or session history"),
 ];
 
+// TODO(refactor): move to app/mouse.rs.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+// TODO(refactor): move MIN_COLUMN_WIDTH, MIN_PANE_HEIGHT and MAX_COLUMNS to app/panes.rs.
 /// Narrowest terminal column allowed when splitting.
 pub const MIN_COLUMN_WIDTH: u16 = 40;
 /// Shortest pane allowed when stacking panes in a column.
 const MIN_PANE_HEIGHT: u16 = 6;
 /// Columns reachable with Alt-1..Alt-9.
 const MAX_COLUMNS: usize = 9;
+// TODO(refactor): move to app/layouts.rs.
 /// Longest layout name accepted by the prompt.
 const MAX_LAYOUT_NAME: usize = 40;
 
@@ -84,6 +120,7 @@ pub enum Outcome {
     Quit,
 }
 
+// TODO(refactor): move External, SessionKind, SessionKey, Request and Pane to app/types.rs.
 /// Program run in the full terminal, suspending the TUI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum External {
@@ -176,6 +213,7 @@ pub enum Request {
 /// A pane of the terminal columns: (column, row inside the column).
 pub type Pane = (usize, usize);
 
+// TODO(refactor): move to app/mouse.rs.
 /// Text selected with the mouse in a pane, in cells (row, column) of its
 /// session screen. It stays highlighted until the next click or key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +243,7 @@ impl MouseSelection {
     }
 }
 
+// TODO(refactor): move to app/types.rs.
 /// State of the embedded session of a connection, kept in sync by the main loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
@@ -219,6 +258,7 @@ pub struct Status {
     pub error: bool,
 }
 
+// TODO(refactor): Mode stays in app/mod.rs; its per-mode key handling moves out of on_key (see there).
 pub enum Mode {
     Normal,
     Search,
@@ -236,6 +276,7 @@ pub enum Mode {
     Themes(ThemePicker),
 }
 
+// TODO(refactor): move to app/help.rs.
 /// The help: its scroll and its search (`/`, less style: every line stays,
 /// the matches are highlighted and `n`/`N` go through them).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -335,6 +376,7 @@ impl HelpState {
     }
 }
 
+// TODO(refactor): move to app/themes.rs.
 /// Theme picker (`T`): the highlighted theme is shown while moving; Esc goes
 /// back to the one in use before.
 pub struct ThemePicker {
@@ -344,6 +386,7 @@ pub struct ThemePicker {
     pub previous: Theme,
 }
 
+// TODO(refactor): move SortOrder and frecency to app/sort.rs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SortOrder {
     /// Use count weighted by how recent the last connection is.
@@ -421,6 +464,7 @@ fn frecency(host: &Host, now: i64) -> i64 {
     host.use_count * weight
 }
 
+// TODO(refactor): move to app/tabs.rs.
 /// Tabs of the list pane.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ListTab {
@@ -434,6 +478,7 @@ impl ListTab {
     pub const ALL: [Self; 3] = [Self::Connections, Self::Tags, Self::Layouts];
 }
 
+// TODO(refactor): move to app/tags.rs.
 /// A tag and how many connections have it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagEntry {
@@ -459,6 +504,7 @@ pub struct Entry {
     pub name_hl: Vec<usize>,
 }
 
+// TODO(refactor): App, new() and the accessors below stay in app/mod.rs.
 pub struct App {
     pub hosts: Vec<Host>,
     pub entries: Vec<Entry>,
@@ -606,6 +652,7 @@ impl App {
         self.columns.get(self.active_column)?.get(self.active_row).copied()
     }
 
+    // TODO(refactor): move to app/panes.rs (broadcast targets of a pane).
     /// Sessions that get what is typed in the pane of `key`: only that one,
     /// or with broadcast on, also every other visible pane with a live session
     /// of the same kind (not in history mode).
@@ -622,6 +669,7 @@ impl App {
         targets
     }
 
+    // TODO(refactor): move pane_of .. no_room_for_panes (focus, removal, capacity) to app/panes.rs.
     /// Pane showing session `key`, if any.
     fn pane_of(&self, key: SessionKey) -> Option<Pane> {
         self.columns
@@ -760,6 +808,7 @@ impl App {
         self.error(format!("No room for another pane (at least {MIN_PANE_HEIGHT} lines each)"));
     }
 
+    // TODO(refactor): set_hosts, on_saved, info, error, alive_sessions stay in app/mod.rs.
     fn alive_sessions(&self) -> usize {
         self.sessions.values().filter(|s| **s == SessionState::Alive).count()
     }
@@ -782,6 +831,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move to app/sort.rs.
     /// Reorders the list keeping the selected connection.
     pub fn set_sort(&mut self, sort: SortOrder) {
         self.sort = sort;
@@ -807,6 +857,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move open_themes and close_themes to app/themes.rs.
     /// Opens the theme picker on the theme in use (`themes` is never empty:
     /// it has at least `terminal`).
     pub fn open_themes(&mut self, themes: Vec<(Theme, bool)>) {
@@ -829,6 +880,7 @@ impl App {
         self.status = Some(Status { text: text.into(), error: true });
     }
 
+    // TODO(refactor): move select and refilter to app/list.rs (refilter is ~70 lines: split matching from sorting).
     fn select(&mut self, index: usize) {
         let selected = self.entries.len().checked_sub(1).map(|last| index.min(last));
         if selected != self.table.selected() {
@@ -909,6 +961,7 @@ impl App {
         self.refresh_tags();
     }
 
+    // TODO(refactor): move refresh_tags, selected_tag and select_tag to app/tags.rs.
     /// Recomputes the Tags tab, keeping the same tag selected if it still exists.
     fn refresh_tags(&mut self) {
         let selected = self.selected_tag().map(|t| t.name.clone());
@@ -939,6 +992,7 @@ impl App {
         self.tag_table.select(selected);
     }
 
+    // TODO(refactor): move set_layouts, selected_layout and select_layout to app/layouts.rs.
     /// Replaces the layouts (after saving or deleting one), selecting `name`
     /// or, failing that, the same position.
     pub fn set_layouts(&mut self, layouts: Vec<Layout>, name: Option<&str>) {
@@ -959,6 +1013,7 @@ impl App {
         self.layout_table.select(selected);
     }
 
+    // TODO(refactor): move select_side .. switch_tab to app/tabs.rs.
     /// Selects a row of the Tags or Layouts tab.
     fn select_side(&mut self, index: usize) {
         match self.tab {
@@ -987,6 +1042,7 @@ impl App {
         self.set_tab(tabs[next % tabs.len()]);
     }
 
+    // TODO(refactor): move to app/tags.rs.
     /// Space on a tag: back to the connections, filtered by that tag.
     fn apply_tag(&mut self) {
         let Some(tag) = self.selected_tag() else { return };
@@ -997,6 +1053,7 @@ impl App {
         self.query_changed();
     }
 
+    // TODO(refactor): move name_layout .. pane_layout to app/layouts.rs.
     /// `a` in the Layouts tab: asks for a name to save the panes under.
     fn name_layout(&mut self) {
         if self.columns.is_empty() {
@@ -1090,6 +1147,7 @@ impl App {
             .collect()
     }
 
+    // TODO(refactor): move to app/tabs.rs.
     /// Keys of the Tags and Layouts tabs; returns false for the general keys
     /// they let through.
     fn on_side_key(&mut self, key: KeyEvent, ctrl: bool, pending: Option<char>) -> bool {
@@ -1134,6 +1192,7 @@ impl App {
         true
     }
 
+    // TODO(refactor): move query_changed, move_by, scroll_detail and page to app/list.rs.
     /// After the query changes, the best result is selected.
     fn query_changed(&mut self) {
         self.refilter();
@@ -1154,11 +1213,13 @@ impl App {
         self.rows_area.height.max(1) as isize
     }
 
+    // TODO(refactor): move to app/actions.rs.
     /// Space: shows the selected connection in the active column.
     fn connect_selected(&mut self) {
         self.open_in_column(SessionKind::Ssh, false);
     }
 
+    // TODO(refactor): move open_in_column and open_below to app/panes.rs.
     /// Shows a session of the selected connection in the active pane or, with
     /// `new_column`, in a new column right of the active one. Opens the session
     /// if needed. A session already shown in a pane just gets focused.
@@ -1219,6 +1280,7 @@ impl App {
         self.focus_pane(last, self.columns[last].len() - 1);
     }
 
+    // TODO(refactor): move to app/tags.rs.
     /// Alt-v in the Tags tab: replaces the panes with one per connection of the
     /// highlighted tag, in a grid, opening the sessions that aren't alive. The
     /// sessions of the panes it replaces keep running.
@@ -1240,6 +1302,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move grid .. unstack_pane to app/panes.rs.
     /// Arranges sessions in as many columns as fit, stacking the rest evenly.
     /// The ones that don't fit are left out.
     /// In portrait mode, as many as fit, one per column (they are drawn one
@@ -1329,6 +1392,7 @@ impl App {
         self.focus_pane(column + 1, 0);
     }
 
+    // TODO(refactor): move to app/actions.rs.
     fn quit(&mut self) {
         match self.alive_sessions() {
             0 => self.outcome = Some(Outcome::Quit),
@@ -1336,6 +1400,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move switch_session and cycle_column_session to app/panes.rs.
     /// Moves the selection to the next (or previous) connection with a session.
     fn switch_session(&mut self, forward: bool) {
         let with_session: Vec<usize> = (0..self.entries.len())
@@ -1371,6 +1436,7 @@ impl App {
         self.focus_pane(self.active_column, self.active_row);
     }
 
+    // TODO(refactor): move to app/keys.rs; the pane shortcuts could become App methods in app/panes.rs so this is only a key -> method table.
     /// Alt shortcuts: panes, focus and sessions, from anywhere.
     fn on_alt_key(&mut self, key: KeyEvent) -> bool {
         if !key.modifiers.contains(KeyModifiers::ALT) {
@@ -1475,6 +1541,7 @@ impl App {
         true
     }
 
+    // TODO(refactor): move on_terminal_key and on_paste to app/keys.rs.
     /// Keys while a terminal column has focus: everything goes to ssh.
     fn on_terminal_key(&mut self, key: KeyEvent) {
         let Some(session) = self.active_key() else {
@@ -1519,6 +1586,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move to app/actions.rs.
     fn open_form(&mut self, kind: FormKind, focus: usize) {
         let data = match kind {
             FormKind::Edit(_) => match self.selected_host() {
@@ -1530,6 +1598,7 @@ impl App {
         self.mode = Mode::Form(Box::new(Form::new(kind, &data).focus(focus)));
     }
 
+    // TODO(refactor): move to app/keys.rs and keep it a thin dispatch: each Mode arm below becomes a method in its module.
     pub fn on_key(&mut self, key: KeyEvent) {
         self.status = None;
         self.selection = None;
@@ -1544,6 +1613,7 @@ impl App {
             }
         }
         match &mut self.mode {
+            // TODO(refactor): -> on_form_key in app/actions.rs.
             Mode::Form(form) => match form.on_key(key) {
                 // Only the wizard ignores destinations, and it isn't in the TUI.
                 FormEvent::None | FormEvent::Ignore => {}
@@ -1559,12 +1629,14 @@ impl App {
                     }
                 }
             },
+            // TODO(refactor): the Confirm* arms share the 'y/Y then back to Normal' shape: one on_confirm_key in app/actions.rs.
             Mode::ConfirmDelete { alias } => {
                 if matches!(key.code, KeyCode::Char('y' | 'Y')) {
                     self.request = Some(Request::Delete { alias: alias.clone() });
                 }
                 self.mode = Mode::Normal;
             }
+            // TODO(refactor): -> on_layout_name_key in app/layouts.rs.
             Mode::LayoutName { name, rename } => match key.code {
                 KeyCode::Esc => self.mode = Mode::Normal,
                 KeyCode::Char('c') if ctrl => self.mode = Mode::Normal,
@@ -1611,6 +1683,7 @@ impl App {
                     self.focus = Focus::List;
                 }
             }
+            // TODO(refactor): -> on_themes_key in app/themes.rs.
             Mode::Themes(picker) => match key.code {
                 KeyCode::Char('j') | KeyCode::Down => {
                     picker.selected = (picker.selected + 1) % picker.themes.len();
@@ -1647,6 +1720,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move to app/help.rs.
     /// Keys in the help: scroll, search (`/`, `n`/`N`) and close.
     fn on_help_key(&mut self, key: KeyEvent, ctrl: bool) {
         let Mode::Help(help) = &mut self.mode else { return };
@@ -1699,6 +1773,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move on_normal_key, cycle_focus and on_detail_key to app/keys.rs.
     fn on_normal_key(&mut self, key: KeyEvent, ctrl: bool) {
         let pending = self.pending.take();
         if self.focus == Focus::Detail && self.on_detail_key(key, ctrl) {
@@ -1801,6 +1876,7 @@ impl App {
         true
     }
 
+    // TODO(refactor): move run_selected .. edit_selected to app/actions.rs.
     fn run_selected(&mut self, program: External) {
         if let Some(host) = self.selected_host() {
             self.request = Some(Request::External { program, host: Box::new(host.clone()) });
@@ -1841,6 +1917,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move to app/keys.rs.
     fn double_key(&mut self, c: char) {
         match c {
             'g' => self.select(0),
@@ -1858,6 +1935,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move to app/list.rs.
     fn on_search_key(&mut self, key: KeyEvent, ctrl: bool) {
         match key.code {
             // The list is filtered while typing; Enter / Esc go back to it.
@@ -1888,6 +1966,7 @@ impl App {
         }
     }
 
+    // TODO(refactor): move on_mouse, on_selection_mouse and click_row to app/mouse.rs.
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
         let pos = Position::new(mouse.column, mouse.row);
         let in_detail = self.detail_area.contains(pos);
@@ -2040,6 +2119,7 @@ impl App {
     }
 }
 
+// TODO(refactor): split these tests next to the code they test (one `mod tests` per new module) and move the helpers (host, app, key, ch, ctrl, alt, app_with_sessions...) to a shared #[cfg(test)] app/test_support.rs.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,6 +3,14 @@
 //! Layout (lazygit style): search, connection list and details on the left;
 //! the embedded ssh session of the selected connection on the right.
 
+// TODO(refactor): split into a `src/tui/ui/` module:
+//   ui/mod.rs      draw() entry point, colors/selection styles, block(), centered()
+//   ui/list.rs     search box, list_block, draw_list, draw_tags, draw_layouts, highlighted
+//   ui/detail.rs   draw_detail, draw_tag_preview, draw_layout_preview, tags_line, history_lines
+//   ui/panes.rs    draw_columns, draw_pane, draw_overview, logo (WORDMARK/TAGLINE), overview_lines
+//   ui/footer.rs   draw_footer (hints per mode)
+//   ui/dialogs.rs  draw_confirm, draw_layout_name, draw_help, draw_themes
+
 use std::collections::HashMap;
 
 use ratatui::Frame;
