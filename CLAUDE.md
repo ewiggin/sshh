@@ -36,7 +36,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
   `HostData::tmux_session`: `with_tmux` adds `-t` + `model::tmux_command` (remote
   `tmux new-session -A`) only for interactive shells (`SshInvocation::interactive_shell`, a tty in
   wrapper mode); never in tool_args (sftp, ssh-copy-id) nor in the generated include file.
-- `db`: SQLite + migrations via `PRAGMA user_version` (append to `MIGRATIONS`, never edit existing ones).
+- `db`: SQLite + migrations via `PRAGMA user_version` (append to `MIGRATIONS` in `db/migrations.rs`, never edit existing ones); one file per table group (`hosts`, `ignored`, `history`, `layouts`), each adding its own `impl Db`.
 - `tui`: `sshh` without args, and the wizard. Lazygit-style layout: search + list + details on the
   left, terminal columns on the right. `App::columns: Vec<Vec<SessionKey>>` = columns left to right,
   each a stack of panes top to bottom; `active_column`/`active_row`, `pane_areas` (by `Pane` =
@@ -48,18 +48,18 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
   below, limited by `stacked_capacity`); `App::stacked` = panes drawn one under the other (portrait
   or columns narrower than `MIN_COLUMN_WIDTH`), Alt-j/k then walk them all (`focus_stacked`). Requests that target a session carry
   its id (`Input`, `Paste`, `Scroll`); the loop resizes each session to its `App::pane_areas` rect.
-  `app.rs` = state + events (testable without a terminal); side effects (DB, clipboard, $EDITOR,
-  sessions) are requested through `App::request` and run by `mod.rs`, which owns the sessions and
-  publishes their state in `App::sessions`. `session.rs` = ssh in a PTY (portable-pty) + vt100
-  parser, rendered with tui-term; `key_bytes` encodes keys as xterm does. `Responder` (vt100
+  `app/` = state + events (testable without a terminal): `App` in `app/mod.rs`, one submodule per area (`list`, `panes`, `keys`, `mouse`, `actions`, `tabs`/`tags`/`layouts`…) adding its own `impl App`, `app/types.rs` = `SessionKey`, `Request`…, test helpers in `app/test_support.rs`; side effects (DB, clipboard, $EDITOR,
+  sessions) are requested through `App::request` and run by `tui/mod.rs`, which owns the sessions and
+  publishes their state in `App::sessions`. `session/` = ssh in a PTY (portable-pty) + vt100
+  parser, rendered with tui-term; `encode.rs`: `key_bytes` encodes keys as xterm does. `responder.rs`: `Responder` (vt100
   callbacks) answers terminal queries (DA1/DA2, DSR/CPR, XTVERSION, DECRQM, 18t) from the reader
   thread. `mouse_bytes` encodes mouse events for programs in mouse mode (`App::mouse_sessions`); otherwise
   dragging over a pane selects text (`App::selection`, screen cells) and releasing sends
   `Request::CopySelection` (`Session::text_between`).
-  History mode (`CopyMode`, `Alt-s`): snapshot of history+screen, line cursor/selection, search;
+  History mode (`session/copy_mode.rs`, `CopyMode`, `Alt-s`): snapshot of history+screen, line cursor/selection, search;
   keys routed via `Request::HistoryKey` while the id is in `App::history_sessions`. The loop polls crossterm
   with a short timeout and redraws when a session reader thread sets `dirty`.
-  `form.rs` = add/edit/wizard form. `ui.rs` = rendering. `term.rs` = terminal, $EDITOR, external
+  `form.rs` = add/edit/wizard form. `ui/` = rendering (`mod.rs` = `draw` + colors/styles; `list`, `detail`, `panes`, `footer`, `dialogs`). `term.rs` = terminal, $EDITOR, external
   programs (`run_external` suspends/resumes the TUI; never `exec` from the TUI or sessions die) and
   clipboard (pbcopy on macOS, wl-copy/xclip, OSC 52 fallback).
 - List pane tabs (`App::tab`, `ListTab`): Connections, Tags and Layouts (`[`/`]`, click on the title via
@@ -102,7 +102,7 @@ Used as `sshh [ssh args]` (optionally `alias ssh=sshh`).
 ## Development
 - `cargo test`, `cargo clippy --all-targets`, `make lint-man`.
 - Docs to keep in sync when changing subcommands, options or shortcuts: `README.md`, the TUI help
-  (`ui::draw_help`, footer hints) and the man page `man/sshh.1` (roff, written by hand).
+  (`app::HELP`, drawn by `ui/dialogs.rs`; footer hints in `ui/footer.rs`) and the man page `man/sshh.1` (roff, written by hand).
 - Workflow for every change: 1) make the change (code + tests + docs above), 2) commit it,
   3) add its release note under `## Unreleased` in `CHANGES.md` (create the section if the last
   release removed it; user-visible changes only) and commit that too.

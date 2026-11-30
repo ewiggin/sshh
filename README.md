@@ -810,16 +810,16 @@ tmux capture-pane -p -t t
 | `src/main.rs` | entry point: TUI, subcommand or wrapper mode |
 | `src/ssh_args.rs` | OpenSSH command line parser |
 | `src/connect.rs` | wrapper mode: destination resolution (`ssh -G`), wizard, `exec` of ssh |
-| `src/db.rs` | SQLite, migrations (`PRAGMA user_version`), imports and history |
+| `src/db/` | SQLite: migrations (`PRAGMA user_version`), connections and imports, ignored destinations, history, layouts |
 | `src/model.rs` | data model and validation |
 | `src/ssh_config.rs` | reads ssh_config files (with `Include`) to import them |
 | `src/include.rs` | generated ssh_config file (`~/.ssh/config.d/sshh.conf`) |
 | `src/cli.rs` | subcommands (`ls`, `add`, `rm`, `history`, `export`, `import`, `import-ssh-config`, `ssh-config`, `themes`, `ignore`) |
 | `src/theme.rs` | color themes: loading, config file and palette applied after drawing (`themes/` = built-in ones) |
-| `src/tui/app.rs` | TUI state and event handling (no terminal; testable) |
+| `src/tui/app/` | TUI state and event handling (no terminal; testable), one file per area: list, panes, keys, mouse… |
 | `src/tui/form.rs` | add/edit form and wizard |
-| `src/tui/ui.rs` | rendering |
-| `src/tui/session.rs` | embedded sessions: ssh in a pseudo terminal + VT100 emulator, key encoding |
+| `src/tui/ui/` | rendering: list, details, panes, footer and dialogs |
+| `src/tui/session/` | embedded sessions: ssh in a pseudo terminal + VT100 emulator; history mode, answers to terminal queries, key/mouse encoding |
 | `src/tui/term.rs` | terminal, `$EDITOR`, external programs and clipboard |
 
 ### Releasing
