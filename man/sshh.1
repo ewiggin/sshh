@@ -588,7 +588,48 @@ Import connections from a JSON file created by
 .B \-
 reads standard input.
 .TP
-.BR import\-ssh\-config " [" \fIfile\fR "] [" "\-t \fItags\fR" ]
+.BR import " \-\-from " known\-hosts | tailscale | ansible " [" \fIfile\fR ]
+Import connections from another source.
+.B known\-hosts
+reads
+.I ~/.ssh/known_hosts
+(or
+.IR file ):
+one connection per host name, with the port of
+.RI [ host ]: port ;
+hashed entries, IP addresses, patterns and marker lines are left out.
+.B tailscale
+runs
+.B "tailscale status \-\-json"
+(or reads its saved output from
+.IR file ,
+.B \-
+for standard input): one connection per machine, named after its machine
+name, connecting to its MagicDNS name (or its Tailscale IP), with its ACL tags
+as tags; Mullvad exit nodes are left out.
+.B ansible
+runs
+.B "ansible\-inventory \-\-list"
+(with
+.BI "\-i " file
+when given): one connection per host, with
+.BR ansible_host ,
+.B ansible_user
+and
+.B ansible_port
+(or their
+.B ansible_ssh_
+names) and its groups (and their parent groups) as tags; hosts with another
+.B ansible_connection
+or with Jinja templates in those variables are left out.
+.B \-\-from
+also takes
+.B json
+(the default) and
+.BR ssh\-config .
+What is left out is listed at the end, with the reason.
+.TP
+.BR import\-ssh\-config " [" \fIfile\fR ]
 Import the
 .B Host
 blocks with concrete names from
@@ -604,6 +645,8 @@ blocks and global options are not imported.
 Comments right above a
 .B Host
 become its notes.
+The same as
+.BR "import \-\-from ssh\-config" .
 .TP
 .BR ssh\-config " [" status | sync | print | disable ]
 Manage
@@ -676,7 +719,7 @@ See
 .BR THEMES .
 .SS Import options
 .B import
-and
+(every source) and
 .B import\-ssh\-config
 accept:
 .TP
@@ -688,6 +731,9 @@ exists: skip it (default), replace it, or import it as
 .TP
 .BR \-n ", " \-\-dry\-run
 Show what would be imported without saving anything.
+.TP
+.BR \-t ", " \-\-tag " \fItags\fR"
+Tags to add to every imported connection, comma separated.
 .SH CONFIGURATION
 .I ~/.config/sshh/config.toml
 .RI ( $XDG_CONFIG_HOME/sshh/config.toml )
@@ -879,6 +925,15 @@ after checking what would happen:
 .EX
 sshh import\-ssh\-config \-\-dry\-run
 sshh import\-ssh\-config \-t ssh\-config
+.EE
+.RE
+.PP
+Import the machines of your tailnet and the hosts of an Ansible inventory:
+.PP
+.RS
+.EX
+sshh import \-\-from tailscale \-t tailnet
+sshh import \-\-from ansible \-n inventory.ini
 .EE
 .RE
 .PP

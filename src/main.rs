@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod connect;
 mod db;
+mod import;
 mod include;
 mod keys;
 mod model;

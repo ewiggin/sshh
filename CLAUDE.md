@@ -105,6 +105,11 @@ Coding principles (clean code, KISS, SOLID, TUI architecture): @AGENTS.md
   `Match` and the generated file `GENERATED_FILE_NAME`).
 - Imports: `Db::import_hosts` in one transaction; `--dry-run` = same transaction without commit.
   JSON format = `model::HostData` (empty fields omitted when serializing).
+  `sshh import --from <import::Source>` (`json` default, `ssh-config` = `import-ssh-config`): every
+  source yields `import::Parsed` (hosts + `Ignored` with the reason), `cli::import` adds `-t` and
+  reports. `import/` = one file per source with a pure `parse(text)` (tested) + `load`/`parse_file`:
+  `known_hosts`, `tailscale` (runs `tailscale status --json`, or a saved file), `ansible` (runs
+  `ansible-inventory --list [-i file]`: no YAML/INI parsing of our own).
 
 ## Development
 - `cargo test`, `cargo clippy --all-targets`, `make lint-man`.

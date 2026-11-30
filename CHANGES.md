@@ -2,6 +2,15 @@
 
 All notable changes to sshh, newest first. Versions match the git tags `vX.Y.Z`.
 
+## Unreleased
+
+- **More import sources.** `sshh import --from known-hosts` imports the hosts ssh already knows,
+  `--from tailscale` the machines of your tailnet (their ACL tags become tags) and `--from ansible`
+  the hosts of an Ansible inventory, through `ansible-inventory` (their groups become tags). Like the
+  other imports they take `--dry-run`, `--on-conflict` and `-t`, now also available to
+  `sshh import` of JSON, and list what they left out and why
+  ([#25](https://github.com/ewiggin/sshh/issues/25)).
+
 ## 0.10.0 — 2026-11-30
 
 - **Custom shortcuts.** The pane shortcuts (the `Alt` keys) can be changed in a `[keys]` table of

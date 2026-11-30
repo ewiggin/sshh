@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::import::{Ignored, Parsed};
 use crate::model::{HostData, SshOption};
 use crate::ssh_args::parse_option;
 
@@ -16,19 +17,6 @@ use crate::ssh_args::parse_option;
 pub const GENERATED_FILE_NAME: &str = "sshh.conf";
 
 const MAX_INCLUDE_DEPTH: usize = 16;
-
-/// Discarded `Host` block and why.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ignored {
-    pub pattern: String,
-    pub reason: &'static str,
-}
-
-#[derive(Debug, Default)]
-pub struct Parsed {
-    pub hosts: Vec<HostData>,
-    pub ignored: Vec<Ignored>,
-}
 
 pub fn default_path() -> Option<PathBuf> {
     directories::BaseDirs::new().map(|d| d.home_dir().join(".ssh").join("config"))
@@ -101,7 +89,7 @@ impl Parser {
                 "match" => {
                     self.finish_block();
                     self.parsed.ignored.push(Ignored {
-                        pattern: line.to_string(),
+                        entry: line.to_string(),
                         reason: "Match block",
                     });
                 }
@@ -126,7 +114,7 @@ impl Parser {
         for pattern in patterns.split_whitespace() {
             if pattern.contains(['*', '?', '!']) {
                 self.parsed.ignored.push(Ignored {
-                    pattern: pattern.into(),
+                    entry: pattern.into(),
                     reason: "wildcard pattern",
                 });
             } else {
@@ -366,7 +354,7 @@ Host ovtest
     #[test]
     fn ignored_blocks() {
         let p = parsed();
-        let ignored: Vec<_> = p.ignored.iter().map(|i| i.pattern.as_str()).collect();
+        let ignored: Vec<_> = p.ignored.iter().map(|i| i.entry.as_str()).collect();
         assert_eq!(ignored, ["*.internal", "!foo", "Match host x"]);
     }
 

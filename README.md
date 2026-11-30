@@ -29,6 +29,7 @@ SSH connection manager for the terminal, written in Rust.
 - [Persistent sessions (tmux)](#persistent-sessions-tmux)
 - [Subcommands](#subcommands)
 - [Importing `~/.ssh/config`](#importing-sshconfig)
+- [Importing from known_hosts, Tailscale and Ansible](#importing-from-known_hosts-tailscale-and-ansible)
 - [Export and import (JSON)](#export-and-import-json)
 - [History](#history)
 - [Integration with ssh, scp, rsync, git…](#integration-with-ssh-scp-rsync-git)
@@ -578,6 +579,7 @@ sshh rm <alias>                              # delete a connection
 sshh history [alias] [-n N]                  # latest connections
 sshh export [-o file]                        # export to JSON
 sshh import <file|->                         # import from JSON
+sshh import --from <source> [file]           # import from known_hosts, Tailscale or Ansible (see below)
 sshh import-ssh-config [file]                # import the Host blocks of ~/.ssh/config
 sshh ssh-config [status|sync|print|disable]  # generated ssh_config file (see below)
 sshh themes [list|show <name>]               # color themes (see Themes)
@@ -628,7 +630,7 @@ sshh import-ssh-config other/config       # another file
   `Match` blocks and global options. ssh still applies them when connecting. The command lists them at
   the end so you know which ones they are.
 
-Options shared by `import` and `import-ssh-config`:
+Options shared by `import` (every source) and `import-ssh-config`:
 
 | Option | Description |
 |---|---|
@@ -636,6 +638,7 @@ Options shared by `import` and `import-ssh-config`:
 | `--on-conflict skip` | (default) if the alias already exists with different data, don't import it |
 | `--on-conflict overwrite` | replace the existing one |
 | `--on-conflict rename` | import it under another alias (`web-2`, `web-3`…) |
+| `-t, --tag <TAGS>` | tags to add to every imported connection, comma separated |
 
 Connections that already exist with the same data are counted as "unchanged", so importing twice
 never duplicates anything.
@@ -646,6 +649,51 @@ $ sshh import-ssh-config
   + db1
   + web1
   + web2
+```
+
+## Importing from known_hosts, Tailscale and Ansible
+
+```sh
+sshh import --from known-hosts -n             # the hosts ssh already knows (~/.ssh/known_hosts)
+sshh import --from tailscale -t tailnet       # the machines of your tailnet
+sshh import --from ansible inventory.ini      # an Ansible inventory (INI, YAML, a directory…)
+sshh import --from ansible                    # the inventory set in your ansible.cfg
+```
+
+`--from` also takes `json` (the default, `sshh import file.json`) and `ssh-config` (the same as
+`sshh import-ssh-config`). Every source takes the options above (`-n`, `--on-conflict`, `-t`), and
+lists at the end what it didn't import and why.
+
+| Source | Alias | Connects to | User / port | Tags |
+|---|---|---|---|---|
+| `known-hosts` | the host name as written (`web.example.com`) | the same name | port from `[host]:port` | — |
+| `tailscale` | the machine name | its MagicDNS name (its Tailscale IP without MagicDNS) | — | its ACL tags (`tag:prod` → `prod`) |
+| `ansible` | the inventory name | `ansible_host` (or the name) | `ansible_user` / `ansible_port` | its groups and their parent groups |
+
+- **known_hosts** (`[file]`, `~/.ssh/known_hosts` by default): one connection per line; of
+  `web,192.0.2.10` only the name is used. Not imported: hashed lines (`HashKnownHosts`: the names
+  can't be read back), lines with only IP addresses, patterns and `@cert-authority`/`@revoked` lines.
+  If a host appears with two ports, the second one conflicts (`--on-conflict rename` keeps both).
+- **Tailscale** runs `tailscale status --json` (on macOS also the CLI inside `Tailscale.app`). `[file]`
+  reads a saved output instead (`-` = stdin). This machine and Mullvad exit nodes are left out. No
+  user is set: Tailscale SSH or your ssh_config decide it.
+- **Ansible** runs `ansible-inventory --list` (Ansible must be installed), with `-i <file>` when
+  you give one, so every inventory format, plugin and `host_vars`/`group_vars` works. Not imported:
+  hosts with an `ansible_connection` other than ssh (`local`, `docker`, `winrm`…) and hosts whose
+  `ansible_host`/`ansible_user`/`ansible_port` use a Jinja template. The old `ansible_ssh_host`,
+  `ansible_ssh_user` and `ansible_ssh_port` names work too.
+
+```text
+$ sshh import --from ansible -n inventory.ini
+4 new
+  + db1
+  + plain.example.com
+  + web1
+  + web2
+(dry run: nothing was saved)
+
+Not imported:
+  · localhost (ansible_connection is not ssh)
 ```
 
 ## Export and import (JSON)
@@ -835,6 +883,7 @@ tmux capture-pane -p -t t
 | `src/db/` | SQLite: migrations (`PRAGMA user_version`), connections and imports, ignored destinations, history, layouts |
 | `src/model.rs` | data model and validation |
 | `src/ssh_config.rs` | reads ssh_config files (with `Include`) to import them |
+| `src/import/` | other import sources (`import --from`): known_hosts, Tailscale, Ansible |
 | `src/include.rs` | generated ssh_config file (`~/.ssh/config.d/sshh.conf`) |
 | `src/cli.rs` | subcommands (`ls`, `add`, `rm`, `history`, `export`, `import`, `import-ssh-config`, `ssh-config`, `themes`, `ignore`, `config`) |
 | `src/keys.rs` | pane shortcuts: actions, default keys and `[keys]` in config.toml |
