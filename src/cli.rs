@@ -1,9 +1,9 @@
 //! sshh's own subcommands (`sshh ls`, `sshh add`, ...).
 
 use std::fs;
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::connect::{self, shell_quote};
 use crate::db::{self, Db, ImportReport, OnConflict};
+use crate::import::{Parsed, Source, ansible, known_hosts, read_input, tailscale};
 use crate::include::{self, INCLUDE_LINE, IncludeState};
 use crate::model::{HostData, RESERVED_ALIASES, SshOption};
 use crate::ssh_args::{Destination, parse_option};
@@ -54,19 +55,22 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Import connections from a JSON file created by `sshh export` (`-` = stdin)
+    /// Import connections: a JSON file from `sshh export`, or another source (--from)
     Import {
-        file: PathBuf,
+        /// Where the connections come from
+        #[arg(long, value_enum, default_value_t)]
+        from: Source,
+        /// json: the file (`-` = stdin). ssh-config, known-hosts: the file (in ~/.ssh by
+        /// default). tailscale: saved `tailscale status --json` output (`-` = stdin; runs
+        /// tailscale by default). ansible: the inventory (Ansible's configured one by default)
+        file: Option<PathBuf>,
         #[command(flatten)]
         opts: ImportOpts,
     },
-    /// Import the Host blocks of ~/.ssh/config (and its Includes)
+    /// Import the Host blocks of ~/.ssh/config (and its Includes); = import --from ssh-config
     ImportSshConfig {
         /// ssh_config file (~/.ssh/config by default)
         file: Option<PathBuf>,
-        /// Tags to add to the imported connections, comma separated
-        #[arg(short, long = "tag", value_delimiter = ',')]
-        tags: Vec<String>,
         #[command(flatten)]
         opts: ImportOpts,
     },
@@ -173,6 +177,9 @@ struct ImportOpts {
     /// Show what would be imported without saving anything
     #[arg(short = 'n', long)]
     dry_run: bool,
+    /// Tags to add to the imported connections, comma separated
+    #[arg(short, long = "tag", value_delimiter = ',')]
+    tags: Vec<String>,
 }
 
 /// `sshh export` format.
@@ -220,8 +227,8 @@ pub fn run(args: Vec<String>) -> Result<()> {
         }
         Command::History { alias, limit } => history(alias.as_deref(), limit),
         Command::Export { output } => export(output),
-        Command::Import { file, opts } => import(file, opts),
-        Command::ImportSshConfig { file, tags, opts } => import_ssh_config(file, tags, opts),
+        Command::Import { from, file, opts } => import(from, file, opts),
+        Command::ImportSshConfig { file, opts } => import(Source::SshConfig, file, opts),
         Command::SshConfig { action } => ssh_config_cmd(action.unwrap_or(SshConfigAction::Status)),
         Command::Config { action } => config_cmd(action.unwrap_or(ConfigAction::Show)),
         Command::Ignore { action } => ignore_cmd(action.unwrap_or(IgnoreAction::List)),
@@ -579,43 +586,17 @@ fn export(output: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn import(file: PathBuf, opts: ImportOpts) -> Result<()> {
-    let text = if file.as_os_str() == "-" {
-        let mut text = String::new();
-        std::io::stdin().read_to_string(&mut text)?;
-        text
-    } else {
-        fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?
-    };
-    // Check the syntax first (so the error reports line and column).
-    let value: serde_json::Value = serde_json::from_str(&text).context("invalid JSON")?;
-    let hosts = match serde_json::from_value(value) {
-        Ok(ImportFile::Export { hosts } | ImportFile::List(hosts)) => hosts,
-        Err(_) => bail!(
-            "the JSON is not in `sshh export` format: expected {{\"hosts\": [...]}} \
-             or a list of connections with at least \"alias\" and \"hostname\""
-        ),
-    };
-    let mut db = Db::open_default()?;
-    let report = db.import_hosts(&hosts, opts.on_conflict, opts.dry_run)?;
-    if !opts.dry_run {
-        include::refresh_or_warn(&db);
-    }
-    print_report(&report, opts.dry_run);
-    Ok(())
-}
-
-fn import_ssh_config(file: Option<PathBuf>, tags: Vec<String>, opts: ImportOpts) -> Result<()> {
-    let path = match file.or_else(ssh_config::default_path) {
-        Some(path) => path,
-        None => bail!("could not determine the path of ~/.ssh/config"),
-    };
-    let mut parsed = ssh_config::parse_file(&path)?;
+fn import(from: Source, file: Option<PathBuf>, opts: ImportOpts) -> Result<()> {
+    let mut parsed = read_source(from, file)?;
     for host in &mut parsed.hosts {
-        host.tags.extend(tags.iter().cloned());
+        for tag in &opts.tags {
+            if !host.tags.contains(tag) {
+                host.tags.push(tag.clone());
+            }
+        }
     }
     if parsed.hosts.is_empty() {
-        println!("No importable Host blocks in {}", path.display());
+        println!("Nothing to import.");
     } else {
         let mut db = Db::open_default()?;
         let report = db.import_hosts(&parsed.hosts, opts.on_conflict, opts.dry_run)?;
@@ -625,12 +606,52 @@ fn import_ssh_config(file: Option<PathBuf>, tags: Vec<String>, opts: ImportOpts)
         print_report(&report, opts.dry_run);
     }
     if !parsed.ignored.is_empty() {
-        println!("\nNot imported (ssh still applies them anyway):");
+        match from {
+            Source::SshConfig => println!("\nNot imported (ssh still applies them anyway):"),
+            Source::Json | Source::KnownHosts | Source::Tailscale | Source::Ansible => {
+                println!("\nNot imported:");
+            }
+        }
         for ignored in &parsed.ignored {
-            println!("  · {} ({})", ignored.pattern, ignored.reason);
+            println!("  · {} ({})", ignored.entry, ignored.reason);
         }
     }
     Ok(())
+}
+
+/// The connections of `from`; `file` is its input, or its default one.
+fn read_source(from: Source, file: Option<PathBuf>) -> Result<Parsed> {
+    let in_home = |file: Option<PathBuf>, default: fn() -> Option<PathBuf>| {
+        file.or_else(default)
+            .context("could not determine your home directory")
+    };
+    match from {
+        Source::Json => {
+            let file = file.context("the JSON file is missing (`-` reads standard input)")?;
+            Ok(Parsed {
+                hosts: read_json_hosts(&file)?,
+                ignored: Vec::new(),
+            })
+        }
+        Source::SshConfig => ssh_config::parse_file(&in_home(file, ssh_config::default_path)?),
+        Source::KnownHosts => known_hosts::parse_file(&in_home(file, known_hosts::default_path)?),
+        Source::Tailscale => tailscale::load(file.as_deref()),
+        Source::Ansible => ansible::load(file.as_deref()),
+    }
+}
+
+/// The connections of a JSON file from `sshh export` (`-` = stdin).
+fn read_json_hosts(file: &Path) -> Result<Vec<HostData>> {
+    let text = read_input(file)?;
+    // Check the syntax first (so the error reports line and column).
+    let value: serde_json::Value = serde_json::from_str(&text).context("invalid JSON")?;
+    match serde_json::from_value(value) {
+        Ok(ImportFile::Export { hosts } | ImportFile::List(hosts)) => Ok(hosts),
+        Err(_) => bail!(
+            "the JSON is not in `sshh export` format: expected {{\"hosts\": [...]}} \
+             or a list of connections with at least \"alias\" and \"hostname\""
+        ),
+    }
 }
 
 fn print_report(r: &ImportReport, dry_run: bool) {
